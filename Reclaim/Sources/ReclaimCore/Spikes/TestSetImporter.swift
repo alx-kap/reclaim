@@ -8,19 +8,18 @@ import Photos
 /// "Reclaim Test", with the source's date and location, varied to cover the carry-over matrix.
 /// The source items are only read. Every created item is registered for `TestSetGuard`.
 public enum TestSetImporter {
-    public static func importSet(into r: SpikeReport, clipSeconds: Double = 12,
+    /// Adds `limit` (default all) new copies; can be run again to add more (unique filenames).
+    public static func importSet(into r: SpikeReport, clipSeconds: Double = 12, limit: Int? = nil,
                                  registry: TestSetRegistry = .init(), status: @escaping @Sendable (String) -> Void) async {
         r.section("Import test set into \"\(TestSetGuard.albumTitle)\"")
-        do {
-            if try !registry.load().isEmpty { r.add("A test set is already registered; run --remove-test-set first."); return }
-        } catch { r.add("Registry unreadable: \(error)"); return }
+        let tag = String(UUID().uuidString.prefix(4))
 
         let originals = ReclaimPaths.work.appending(path: "compare-originals")
         let work = ReclaimPaths.work.appending(path: "testset")
         try? FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: work) }
-        let dirs = ((try? FileManager.default.contentsOfDirectory(at: originals, includingPropertiesForKeys: nil)) ?? [])
-            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+        let dirs = Array(((try? FileManager.default.contentsOfDirectory(at: originals, includingPropertiesForKeys: nil)) ?? [])
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }.prefix(limit ?? .max))
         guard !dirs.isEmpty else { r.add("No cached originals; run --compare-encoders first."); return }
 
         do {
@@ -33,7 +32,7 @@ public enum TestSetImporter {
                     r.add("\(n + 1): source item not found, skipped"); continue
                 }
                 status("Test copy \(n + 1)/\(dirs.count)")
-                let clip = work.appending(path: "ReclaimTest-\(n + 1).mov")
+                let clip = work.appending(path: "ReclaimTest-\(tag)-\(n + 1).mov")
                 try await trim(src, to: clip, seconds: clipSeconds)
                 let a = try await CarryOverCheck.describe(src), b = try await CarryOverCheck.describe(clip)
 
@@ -96,7 +95,18 @@ public enum TestSetImporter {
             let sameDate = a.creationDate == src?.creationDate
             let dist = (a.location != nil && src?.location != nil) ? a.location!.distance(from: src!.location!) : -1
             let res = PHAssetResource.assetResources(for: a).map { "\($0.type.rawValue):\($0.originalFilename)" }
-            r.add("\(n + 1) [\(e.note)]: fav \(a.isFavorite) hidden \(a.isHidden) albums \(main.contains(a.localIdentifier) ? "T" : "-")\(second.contains(a.localIdentifier) ? "B" : "-") date \(sameDate ? "= source" : "DIFFERS") location \(dist < 0 ? "none" : String(format: "%.1f m", dist)) \(a.pixelWidth)×\(a.pixelHeight) \(String(format: "%.1f s", a.duration)) source \(src == nil ? "MISSING" : "ok (fav \(src!.isFavorite) hidden \(src!.isHidden))") resources \(res)")
+            // Duplicates check: other videos with the same date and filename (orphans of an interrupted run).
+            let twinOpts = PHFetchOptions(); twinOpts.includeHiddenAssets = true
+            var twins = 0
+            if let d = a.creationDate {
+                twinOpts.predicate = NSPredicate(format: "creationDate == %@", d as NSDate)
+                let names = Set(PHAssetResource.assetResources(for: a).map(\.originalFilename))
+                PHAsset.fetchAssets(with: .video, options: twinOpts).enumerateObjects { x, _, _ in
+                    if x.localIdentifier != a.localIdentifier,
+                       PHAssetResource.assetResources(for: x).contains(where: { names.contains($0.originalFilename) }) { twins += 1 }
+                }
+            }
+            r.add("\(n + 1) [\(e.note)]: twins \(twins) fav \(a.isFavorite) hidden \(a.isHidden) albums \(main.contains(a.localIdentifier) ? "T" : "-")\(second.contains(a.localIdentifier) ? "B" : "-") date \(sameDate ? "= source" : "DIFFERS") location \(dist < 0 ? "none" : String(format: "%.1f m", dist)) \(a.pixelWidth)×\(a.pixelHeight) \(String(format: "%.1f s", a.duration)) source \(src == nil ? "MISSING" : "ok (fav \(src!.isFavorite) hidden \(src!.isHidden))") resources \(res)")
         }
     }
 

@@ -5,12 +5,13 @@ import Foundation
 /// deleted); `deleteOriginals` deletes the originals of verified items (system confirmation);
 /// `report` prints the journal.
 public enum ReplaceRun {
-    public static func replace(into r: SpikeReport, preset: ReencodeProfile.Preset,
+    public static func replace(into r: SpikeReport, preset: ReencodeProfile.Preset, crashAt: ReplaceEngine.CrashPoint? = nil,
                                status: @escaping @Sendable (String) -> Void) async {
         r.section("Replace test set — \(preset.title)")
         do {
             let journal = try ReplaceJournal()
-            let engine = ReplaceEngine(journal: journal)
+            var options = ReplaceEngine.Options(); options.crashAt = crashAt
+            let engine = ReplaceEngine(journal: journal, options: options)
             // Resume anything unfinished first.
             for batch in Set(try journal.unfinished().map(\.batch)).sorted() {
                 r.add("Resuming batch \(batch)")
@@ -31,11 +32,12 @@ public enum ReplaceRun {
         }
     }
 
-    public static func deleteOriginals(into r: SpikeReport) async {
+    public static func deleteOriginals(into r: SpikeReport, crashAt: ReplaceEngine.CrashPoint? = nil) async {
         r.section("Delete originals of verified replacements")
         do {
             let journal = try ReplaceJournal()
-            let engine = ReplaceEngine(journal: journal)
+            var options = ReplaceEngine.Options(); options.crashAt = crashAt
+            let engine = ReplaceEngine(journal: journal, options: options)
             for batch in Set(try journal.items().filter { $0.state == .assetVerified || $0.state == .deleteRequested }.map(\.batch)).sorted() {
                 let n = try await engine.deleteOriginals(batch: batch)
                 r.add("Batch \(batch): \(n) original(s) moved to Recently Deleted")

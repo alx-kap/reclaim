@@ -35,13 +35,14 @@ struct SpikeView: View {
         let args = CommandLine.arguments
         if args.contains("--replace-test-set") || args.contains("--delete-replaced") || args.contains("--journal") {
             _ = await PhotoScanner.requestAccess()
+            let crash = args.firstIndex(of: "--crash-at").flatMap { i in i + 1 < args.count ? ReplaceEngine.CrashPoint(rawValue: args[i + 1]) : nil }
             if args.contains("--delete-replaced") {
-                await ReplaceRun.deleteOriginals(into: r)
+                await ReplaceRun.deleteOriginals(into: r, crashAt: crash)
             } else if args.contains("--journal") {
                 ReplaceRun.report(into: r)
             } else {
                 let preset: ReencodeProfile.Preset = args.contains("--small") ? .small : args.contains("--high") ? .high : .balanced
-                await ReplaceRun.replace(into: r, preset: preset) { text in Task { @MainActor in status = text } }
+                await ReplaceRun.replace(into: r, preset: preset, crashAt: crash) { text in Task { @MainActor in status = text } }
             }
             report = r.text
             save(r)
@@ -55,7 +56,8 @@ struct SpikeView: View {
             } else if CommandLine.arguments.contains("--remove-test-set") {
                 await TestSetImporter.removeSet(into: r)
             } else {
-                await TestSetImporter.importSet(into: r) { text in Task { @MainActor in status = text } }
+                let limit = args.firstIndex(of: "--count").flatMap { i in i + 1 < args.count ? Int(args[i + 1]) : nil }
+                await TestSetImporter.importSet(into: r, limit: limit) { text in Task { @MainActor in status = text } }
             }
             report = r.text
             save(r)

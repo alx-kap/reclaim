@@ -199,6 +199,14 @@ _(macOS 27.2.1, Xcode 27.0, Swift 6.4 — add findings with dates)_
 **Replace engine, first run (2026-12-04, `--spike --replace-test-set`)**: 6 visible test copies at Balanced, journal at `~/Library/Application Support/Reclaim/journal.sqlite`. All 6 reached `assetVerified`; nothing deleted yet. 462 MB → 180 MB (ratios 0.19–0.72). File check (960 px, 4 frames): PSNR min 40.0–44.7 dB, SSIM min ≥ 0.975. Asset check: creation date exact, location 0.0 m, favorite, 1–2 albums, duration, pixel size, and stored bytes equal to the encoded file's.
 - `PHAssetCollection.fetchAssetCollectionsContainingAsset(_:with:options:)` is `fetchAssetCollectionsContaining(_:with:options:)` in Swift on this SDK.
 - **First deletion (2026-12-04, `--spike --delete-replaced`, author confirmed Apple's dialog):** one `deleteAssets` call for the 6 verified originals (test copies); all 6 journaled `deleteRequested` → `done`, 281.9 MB saved. Re-check afterwards: the copies are gone, the 6 replacements are intact (date equal to the real source video, location 0.0 m, favorite and both albums as before), and all 8 real source videos are untouched.
+- **Crash/resume test (2026-12-04)**: 4 fresh copies, with the process ended by `exit` at each `ReplaceEngine.CrashPoint` (dev only, `--crash-at <point>`), then re-run:
+  - `afterDownload` → resumed from `downloaded` (encode, check, create).
+  - `afterCreate` (item created, journal still `creating`) → `findCreated` found it by date + filename, journaled `created` "recovered after interruption", verified it. No second copy was made.
+  - `beforeCreate` (journal `creating`, nothing created) → back to `fileVerified` "creation was interrupted; retrying", created once.
+  - `beforeDelete` (journal `deleteRequested`, originals present) → next delete call resolved it to `assetVerified` "original still present", then deleted normally.
+  - `afterDelete` (originals deleted, journal `deleteRequested`) → next call resolved all 4 to `done` without a second dialog.
+  - Afterwards: exactly one replacement per copy (no orphan items with the same date and filename), replacements intact, real sources untouched. One fix came out of it: work files weren't cleaned after a recovered creation.
+- Spike runs leave the app window open; scripts must wait for the report file, not for the process to exit (`open -W`), except after a simulated crash.
 - `ResourceSize.bytes` on a just-created asset already reports the stored size, and it equals our file's size, so Photos stores the file as given (no re-encode on import).
 
 **App UI (M1 task 5, 2026-12-03)**

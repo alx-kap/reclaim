@@ -15,7 +15,24 @@ public final class ReplaceEngine: @unchecked Sendable {
         public var minimumPSNR = 30.0
         public var minimumSSIM = 0.90
         public var workRoot = ReclaimPaths.work.appending(path: "replace")
+        /// Development only: end the process abruptly at this point, to test resuming from the journal.
+        public var crashAt: CrashPoint?
         public init() {}
+    }
+
+    /// Where a resume test can end the process (`exit`, no cleanup), as a crash or force-quit would.
+    public enum CrashPoint: String, Sendable, CaseIterable {
+        case afterDownload            // journal: downloaded
+        case beforeCreate             // journal: creating, no new item yet
+        case afterCreate              // journal: creating, new item exists
+        case beforeDelete             // journal: deleteRequested, originals still there
+        case afterDelete              // journal: deleteRequested, originals deleted
+    }
+
+    func crashIfRequested(_ point: CrashPoint) {
+        guard options.crashAt == point else { return }
+        FileHandle.standardError.write(Data("Reclaim: simulated crash at \(point.rawValue)\n".utf8))
+        exit(86)
     }
 
     public enum EngineError: Error, CustomStringConvertible {
@@ -141,6 +158,7 @@ public final class ReplaceEngine: @unchecked Sendable {
                     status("downloading \(Int(p * 100))%")
                 }
                 try journal.update(start.id, to: .downloaded); state = .downloaded
+                crashIfRequested(.afterDownload)
 
             case .downloaded:
                 guard fm.fileExists(atPath: src.path) else { state = .planned; continue }
@@ -176,7 +194,9 @@ public final class ReplaceEngine: @unchecked Sendable {
                 guard let source = Self.fetch(start.sourceID) else { throw EngineError.sourceMissing }
                 status("adding to Photos")
                 try journal.update(start.id, to: .creating)
+                crashIfRequested(.beforeCreate)
                 let id = try await create(out, like: snap, location: source.location)
+                crashIfRequested(.afterCreate)
                 try registry.add([.init(localIdentifier: id, sourceIdentifier: start.sourceID, note: "replacement of \(start.sourceID)")])
                 try journal.update(start.id, to: .created, newID: id)
                 newID = id; state = .created
@@ -187,6 +207,7 @@ public final class ReplaceEngine: @unchecked Sendable {
                     try registry.add([.init(localIdentifier: found, sourceIdentifier: start.sourceID, note: "replacement of \(start.sourceID) (recovered)")])
                     try journal.update(start.id, to: .created, newID: found, note: "recovered after interruption")
                     newID = found; state = .created
+                    cleanUp(start)
                 } else {
                     try journal.update(start.id, to: .fileVerified, note: "creation was interrupted; retrying")
                     state = .fileVerified
@@ -340,6 +361,7 @@ public final class ReplaceEngine: @unchecked Sendable {
         let confirmed = try journal.items(batch: batch).filter { $0.state == .assetVerified && $0.newID != nil }
         guard !confirmed.isEmpty else { return 0 }
         for item in confirmed { try journal.update(item.id, to: .deleteRequested) }
+        crashIfRequested(.beforeDelete)
         let assets = PHAsset.fetchAssets(withLocalIdentifiers: confirmed.map(\.sourceID), options: nil)
         do {
             try await PHPhotoLibrary.shared().performChanges { PHAssetChangeRequest.deleteAssets(assets) }
@@ -347,6 +369,7 @@ public final class ReplaceEngine: @unchecked Sendable {
             for item in confirmed { try journal.update(item.id, to: .assetVerified, note: "deletion not done: \(error.localizedDescription)") }
             throw error
         }
+        crashIfRequested(.afterDelete)
         for item in confirmed { try resolveDelete(item) }
         return try journal.items(batch: batch).filter { item in confirmed.contains { $0.id == item.id } && item.state == .done }.count
     }
