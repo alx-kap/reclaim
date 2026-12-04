@@ -101,6 +101,7 @@ JOIN chat c ON c.ROWID = cmj.chat_id;
 - Rows with `mime_type` NULL and a `dyn.…` UTI, mostly `hide_attachment = 1`, are link-preview payloads (~13.5k rows, ~2.3 GB here). Count them as "link previews", not as media.
 - Deletion: only via Messages UI (conversation → Info → Photos/Files) or System Settings → General → Storage → Messages. With Messages in iCloud on, those deletions sync to all devices and can't be undone. Deleting files in Finder frees only local disk and can leave broken placeholders.
 - Opening a conversation: no documented URL for an existing conversation. `imessage://<handle>` / `sms:<handle>` may open a compose window to that person — test on macOS 27; otherwise show copyable instructions.
+- Guided deletion (M2): Reclaim keeps a checklist of attachment GUIDs the user plans to delete and counts one as deleted when its row is gone from chat.db on the next scan. Nothing is ever deleted by Reclaim.
 - Names: `CNContactStore` lookup by normalized phone/email (Contacts permission optional).
 
 ### Already in Photos (M2, `Messages/PhotosMatch`, `PhotosMatcher`)

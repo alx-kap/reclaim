@@ -94,7 +94,9 @@ struct InPhotosTile: View {
 
 /// One way to free space in a conversation.
 struct SuggestionRow: View {
+    @Environment(AuditModel.self) private var model
     let suggestion: ConversationTriage.Suggestion
+    let chat: ConversationRecord
 
     var body: some View {
         HStack(spacing: 10) {
@@ -103,6 +105,15 @@ struct SuggestionRow: View {
             Spacer()
             Text("\(suggestion.count.formatted()) · \(bytes(suggestion.bytes))")
                 .monospacedDigit().foregroundStyle(.secondary)
+            let kind = CleanupItem.Kind(suggestion.kind)
+            if model.checklistItem(chat: chat.rowID, kind: kind) != nil {
+                Image(systemName: "checklist.checked").foregroundStyle(.green)
+                    .help("On your checklist")
+            } else {
+                Button { model.addToChecklist(chat, kind: kind) } label: { Image(systemName: "plus.circle") }
+                    .buttonStyle(.borderless)
+                    .help("Add to Checklist")
+            }
         }
         .help(help)
     }
@@ -279,7 +290,7 @@ struct ConversationDetail: View {
                 if chat.totals.bytesFromMe > 0 { LabeledContent("Sent by you", value: bytes(chat.totals.bytesFromMe)) }
                 if let t = model.triage[chat.rowID], !t.suggestions.isEmpty {
                     Text("Suggestions").font(.headline).padding(.top, 6)
-                    ForEach(t.suggestions, id: \.kind) { SuggestionRow(suggestion: $0) }
+                    ForEach(t.suggestions, id: \.kind) { SuggestionRow(suggestion: $0, chat: chat) }
                 }
                 Button("Save Attachments…", systemImage: "square.and.arrow.down") { saving = true }
                     .padding(.top, 4)
@@ -335,6 +346,7 @@ struct ConversationDetail: View {
 struct AttachmentThumb: View {
     let path: String?
     let kind: AttachmentRecord.Kind
+    var size: CGFloat = 48
     @State private var image: CGImage?
 
     var body: some View {
@@ -343,11 +355,11 @@ struct AttachmentThumb: View {
             if let image { Image(decorative: image, scale: 1).resizable().scaledToFill() }
             else { Image(systemName: kind == .video ? "video" : "doc").foregroundStyle(.secondary) }
         }
-        .frame(width: 48, height: 48)
+        .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: 4))
         .task(id: path) {
             guard let path else { return }
-            let request = QLThumbnailGenerator.Request(fileAt: URL(fileURLWithPath: path), size: CGSize(width: 96, height: 96),
+            let request = QLThumbnailGenerator.Request(fileAt: URL(fileURLWithPath: path), size: CGSize(width: size * 2, height: size * 2),
                                                        scale: 2, representationTypes: .thumbnail)
             image = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request).cgImage
         }

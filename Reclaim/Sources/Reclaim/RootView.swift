@@ -15,7 +15,7 @@ struct RootView: View {
 }
 
 enum SidebarItem: String, CaseIterable, Identifiable {
-    case overview = "Overview", photos = "Photos", videos = "Shrink Videos", messages = "Messages"
+    case overview = "Overview", photos = "Photos", videos = "Shrink Videos", messages = "Messages", checklist = "Checklist"
     var id: String { rawValue }
     var symbol: String {
         switch self {
@@ -23,6 +23,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .photos: "photo.on.rectangle"
         case .videos: "film.stack"
         case .messages: "message"
+        case .checklist: "checklist"
         }
     }
 }
@@ -45,6 +46,7 @@ struct MainView: View {
             case .photos: PhotosView()
             case .videos: VideosView(model: videos)
             case .messages: MessagesView()
+            case .checklist: ChecklistView()
             }
         }
         .onAppear { model.start() }

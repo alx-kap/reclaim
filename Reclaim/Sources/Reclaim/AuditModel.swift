@@ -59,6 +59,9 @@ final class AuditModel {
     var matchScan: ScanState = .idle
     /// Ranked suggestions per chat ROWID (M2 triage).
     var triage: [Int64: ConversationTriage] = [:]
+    /// Guided deletion (M2): what the user plans to delete in Messages, and what's still there.
+    var checklist: [CleanupItem] = CleanupStore().load()
+    var presentAttachmentGUIDs: Set<String> = []
     private var matchTask: Task<Void, Never>?
     var storeError: String?
 
@@ -185,6 +188,7 @@ final class AuditModel {
              MessagesBreakdown(attachments: attachments, conversations: conversations))
         }.value
         levers = l
+        if messages != nil { presentAttachmentGUIDs = Set(attachments.map(\.guid)) }
         photosBreakdown = assets.isEmpty ? nil : pb
         messagesBreakdown = attachments.isEmpty && conversations.isEmpty ? nil : mb
         matchPhotos()
@@ -229,6 +233,36 @@ final class AuditModel {
             }
         }
     }
+
+    // MARK: Checklist
+
+    func checklistItem(chat: Int64, kind: CleanupItem.Kind) -> CleanupItem? {
+        checklist.first { $0.chatRowID == chat && $0.kind == kind && $0.doneAt == nil }
+    }
+
+    /// Adds (or refreshes) a conversation's suggestion to the checklist.
+    func addToChecklist(_ chat: ConversationRecord, kind: CleanupItem.Kind) {
+        let xs = CleanupItem.attachments(for: kind, chatRowID: chat.rowID, in: messages?.attachments ?? [],
+                                         inPhotos: Set(photoMatches.keys))
+        guard !xs.isEmpty else { return }
+        checklist.removeAll { $0.chatRowID == chat.rowID && $0.kind == kind && $0.doneAt == nil }
+        checklist.append(CleanupItem(chatRowID: chat.rowID, chatGUID: chat.guid, kind: kind,
+                                     attachments: Dictionary(xs.map { ($0.guid, $0.bytes) }, uniquingKeysWith: { a, _ in a })))
+        saveChecklist()
+    }
+
+    func removeFromChecklist(_ id: UUID) {
+        checklist.removeAll { $0.id == id }
+        saveChecklist()
+    }
+
+    func markDone(_ id: UUID, _ done: Bool = true) {
+        guard let i = checklist.firstIndex(where: { $0.id == id }) else { return }
+        checklist[i].doneAt = done ? Date() : nil
+        saveChecklist()
+    }
+
+    private func saveChecklist() { try? CleanupStore().save(checklist) }
 
     // MARK: Export
 
