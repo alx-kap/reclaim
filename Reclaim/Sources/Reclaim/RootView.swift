@@ -15,7 +15,7 @@ struct RootView: View {
 }
 
 enum SidebarItem: String, CaseIterable, Identifiable {
-    case overview = "Overview", photos = "Photos", videos = "Shrink Videos", messages = "Messages", checklist = "Checklist"
+    case overview = "Overview", photos = "Photos", videos = "Shrink Videos", messages = "Messages", cleanup = "Clean Up Messages"
     var id: String { rawValue }
     var symbol: String {
         switch self {
@@ -23,7 +23,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .photos: "photo.on.rectangle"
         case .videos: "film.stack"
         case .messages: "message"
-        case .checklist: "checklist"
+        case .cleanup: "sparkles"
         }
     }
 }
@@ -32,6 +32,7 @@ struct MainView: View {
     @Environment(AuditModel.self) private var model
     @State private var section: SidebarItem? = .overview
     @State private var videos = VideosModel()
+    @State private var cleanup = CleanupSession()
 
     var body: some View {
         NavigationSplitView {
@@ -46,7 +47,7 @@ struct MainView: View {
             case .photos: PhotosView()
             case .videos: VideosView(model: videos)
             case .messages: MessagesView()
-            case .checklist: ChecklistView()
+            case .cleanup: CleanupFlowView(session: cleanup)
             }
         }
         .onAppear { model.start() }

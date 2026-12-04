@@ -7,6 +7,8 @@ import Foundation
 public struct CleanupItem: Codable, Sendable, Identifiable, Hashable {
     public enum Kind: String, Codable, Sendable, CaseIterable {
         case inPhotos, largeVideos, older
+        /// Chosen in Clean Up Messages (any mix).
+        case selected
         public init(_ k: ConversationTriage.Kind) {
             switch k {
             case .inPhotos: self = .inPhotos
@@ -71,6 +73,7 @@ public struct CleanupItem: Codable, Sendable, Identifiable, Hashable {
             case .inPhotos: return inPhotos.contains(a.rowID)
             case .largeVideos: return !inPhotos.contains(a.rowID) && a.kind == .video && a.bytes >= rules.largeVideoBytes
             case .older: return (a.date.map { $0 < cutoff }) ?? false
+            case .selected: return false
             }
         }
     }

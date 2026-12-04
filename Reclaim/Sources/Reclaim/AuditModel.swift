@@ -59,8 +59,7 @@ final class AuditModel {
     var matchScan: ScanState = .idle
     /// Ranked suggestions per chat ROWID (M2 triage).
     var triage: [Int64: ConversationTriage] = [:]
-    /// Guided deletion (M2): what the user plans to delete in Messages, and what's still there.
-    var checklist: [CleanupItem] = CleanupStore().load()
+    /// Attachment guids in the latest scan (Clean Up Messages starts from these).
     var presentAttachmentGUIDs: Set<String> = []
     /// "Before" point for verifying savings (M2 task 7).
     var savingsBaseline: SavingsBaseline? = SavingsBaseline.load() { didSet { try? savingsBaseline?.save() } }
@@ -236,34 +235,7 @@ final class AuditModel {
         }
     }
 
-    // MARK: Checklist
-
-    func checklistItem(chat: Int64, kind: CleanupItem.Kind) -> CleanupItem? {
-        checklist.first { $0.chatRowID == chat && $0.kind == kind && $0.doneAt == nil }
-    }
-
-    /// Adds (or refreshes) a conversation's suggestion to the checklist.
-    func addToChecklist(_ chat: ConversationRecord, kind: CleanupItem.Kind) {
-        let xs = CleanupItem.attachments(for: kind, chatRowID: chat.rowID, in: messages?.attachments ?? [],
-                                         inPhotos: Set(photoMatches.keys))
-        guard !xs.isEmpty else { return }
-        checklist.removeAll { $0.chatRowID == chat.rowID && $0.kind == kind && $0.doneAt == nil }
-        if savingsBaseline == nil { setBaselineNow() }
-        checklist.append(CleanupItem(chatRowID: chat.rowID, chatGUID: chat.guid, kind: kind,
-                                     attachments: Dictionary(xs.map { ($0.guid, $0.bytes) }, uniquingKeysWith: { a, _ in a })))
-        saveChecklist()
-    }
-
-    func removeFromChecklist(_ id: UUID) {
-        checklist.removeAll { $0.id == id }
-        saveChecklist()
-    }
-
-    func markDone(_ id: UUID, _ done: Bool = true) {
-        guard let i = checklist.firstIndex(where: { $0.id == id }) else { return }
-        checklist[i].doneAt = done ? Date() : nil
-        saveChecklist()
-    }
+    // MARK: Clean Up Messages
 
     /// Makes the current figures the "before" point.
     func setBaselineNow() {
@@ -271,7 +243,6 @@ final class AuditModel {
         savingsBaseline = SavingsBaseline(appleMessagesGB: appleFigures.messagesGB, measuredBytes: measured)
     }
 
-    private func saveChecklist() { try? CleanupStore().save(checklist) }
 
     // MARK: Export
 

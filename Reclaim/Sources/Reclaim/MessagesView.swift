@@ -147,15 +147,6 @@ struct SuggestionRow: View {
             Spacer()
             Text("\(suggestion.count.formatted()) · \(bytes(suggestion.bytes))")
                 .monospacedDigit().foregroundStyle(.secondary)
-            let kind = CleanupItem.Kind(suggestion.kind)
-            if model.checklistItem(chat: chat.rowID, kind: kind) != nil {
-                Image(systemName: "checklist.checked").foregroundStyle(.green)
-                    .help("On your checklist")
-            } else {
-                Button { model.addToChecklist(chat, kind: kind) } label: { Image(systemName: "plus.circle") }
-                    .buttonStyle(.borderless)
-                    .help("Add to Checklist")
-            }
         }
         .help(help)
     }
