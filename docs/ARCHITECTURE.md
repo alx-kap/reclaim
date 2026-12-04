@@ -40,7 +40,8 @@ Persistent data lives in `~/Library/Application Support/Reclaim/` (`index.sqlite
 |---|---|---|
 | Capture date | ✅ | `creationDate` on the creation request + embedded in file (EXIF / QuickTime `creationdate`) |
 | Location | ✅ | `location` on the request + embedded in file |
-| Favorite, hidden | ✅ | request properties |
+| Favorite | ✅ | request property (verified on the test set) |
+| Hidden | n/a | PhotoKit doesn't return hidden items while the Hidden album is locked (Verified → test set), so they're never candidates |
 | User albums (incl. in folders) | ✅ | add the placeholder to each album |
 | Live Photo pairing | ✅ | add `.photo` + `.pairedVideo` resources in one request |
 | EXIF/camera info in the file | ✅ | ImageIO `CGImageDestination` copying source properties; AVFoundation metadata items for video |
@@ -191,6 +192,9 @@ _(macOS 27.2.1, Xcode 27.0, Swift 6.4 — add findings with dates)_
 - **All of them are now carried**: passthrough `AVAssetWriterInput(mediaType: .metadata, outputSettings: nil, sourceFormatHint:)`, plus `addTrackAssociation(withTrackOf: videoIn, type:)` for each association that points at the video track. Same tracks, same sample counts and same associations in all 8 outputs; container metadata keys and values identical (5–7 keys, including location accuracy, `full-frame-rate-playback-intent`, `action-video.stabilization-strength`).
 - **Dolby Vision is now kept.** The decoder already attaches `DolbyVisionRPUData` to every decoded frame (`kVTDecompressionPropertyKey_PropagatePerFrameHDRDisplayMetadata` defaults to true). Setting `kVTCompressionPropertyKey_PreserveDynamicHDRMetadata` = true (with `HDRMetadataInsertionMode` = Auto) in the compression properties writes it back. The outputs have a `dvvC` atom (profile 8, base-layer compatibility 4 = HLG) and RPU data on every frame checked (120/120), like the originals. The DV level can come out lower (10 → 9); that reflects the lower bitrate, and the profile is the same. `AmbientViewingEnvironment` is also kept.
 - `VideoReencoder.Result.droppedDolbyVision` now comes from probing the output, and `droppedTracks` lists only what was really left out. Still unverified: how Photos treats the new file once it's imported (HDR badge, playback); that's for the replace-engine test in the test account.
+
+**Test set import (2026-12-04, `--spike --import-test-set` / `--check-test-set`)**: 8 copies (first 12 s, passthrough) added as new items, ~523 MB. Tracks, Dolby Vision and container metadata are the same as in the source. Re-fetched: creation date identical to the source; location 0.0 m off; favorite and both album memberships as requested; one resource each, with our filename. Sources unchanged.
+- **Hidden items are invisible to PhotoKit here.** The 2 copies created with `isHidden = true` were created (placeholder returned), but they aren't returned by `fetchAssets(withLocalIdentifiers:)`, by album fetches or by a full video fetch, even with `includeHiddenAssets = true`. Probable cause: the Hidden album is locked (Photos → Settings → "Use Touch ID or password", on by default since macOS 14). That would also explain S1's "0 hidden". Consequences: the audit can't count hidden items while locked, and the replace engine can't see them, so they're skipped by construction. The test set no longer makes hidden copies, and the 2 existing ones must be unhidden or deleted by hand in Photos (Hidden album, `ReclaimTest-2.mov` and `ReclaimTest-8.mov`). Unconfirmed: whether turning the lock off makes them visible.
 
 **App UI (M1 task 5, 2026-12-03)**
 - SwiftUI `.inspector` next to a `Table` inside `NavigationSplitView` → `VSplitView` was squeezed to a sliver even with `inspectorColumnWidth`; the app uses its own fixed-width `DetailColumn` instead.

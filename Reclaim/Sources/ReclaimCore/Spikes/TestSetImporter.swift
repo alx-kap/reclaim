@@ -64,6 +64,39 @@ public enum TestSetImporter {
         r.add("Registered: \((try? registry.load().count) ?? 0) item(s) in \(registry.url.path)")
     }
 
+    /// Re-fetches every registered item and compares it with its source (read-only).
+    public static func checkSet(into r: SpikeReport, registry: TestSetRegistry = .init()) {
+        r.section("Check test set")
+        guard let entries = try? registry.load(), !entries.isEmpty else { r.add("No registered items."); return }
+        let albumIDs: (String) -> Set<String> = { title in
+            var ids = Set<String>()
+            for c in TestSetGuard.userAlbums(titled: title) {
+                PHAsset.fetchAssets(in: c, options: nil).enumerateObjects { a, _, _ in ids.insert(a.localIdentifier) }
+            }
+            return ids
+        }
+        let main = albumIDs(TestSetGuard.albumTitle), second = albumIDs(TestSetGuard.secondAlbumTitle)
+        let opts = PHFetchOptions(); opts.includeHiddenAssets = true
+        for (n, e) in entries.enumerated() {
+            guard let a = PHAsset.fetchAssets(withLocalIdentifiers: [e.localIdentifier], options: opts).firstObject else {
+                var inAlbum = false, inScan = false
+                for c in TestSetGuard.userAlbums(titled: TestSetGuard.albumTitle) {
+                    PHAsset.fetchAssets(in: c, options: opts).enumerateObjects { x, _, _ in if x.localIdentifier == e.localIdentifier { inAlbum = true } }
+                }
+                let all = PHFetchOptions(); all.includeHiddenAssets = true
+                PHAsset.fetchAssets(with: .video, options: all).enumerateObjects { x, _, stop in
+                    if x.localIdentifier == e.localIdentifier { inScan = true; stop.pointee = true }
+                }
+                r.add("\(n + 1) [\(e.note)]: not returned by id; in album fetch with hidden: \(inAlbum); in full video scan with hidden: \(inScan)"); continue
+            }
+            let src = e.sourceIdentifier.flatMap { PHAsset.fetchAssets(withLocalIdentifiers: [$0], options: opts).firstObject }
+            let sameDate = a.creationDate == src?.creationDate
+            let dist = (a.location != nil && src?.location != nil) ? a.location!.distance(from: src!.location!) : -1
+            let res = PHAssetResource.assetResources(for: a).map { "\($0.type.rawValue):\($0.originalFilename)" }
+            r.add("\(n + 1) [\(e.note)]: fav \(a.isFavorite) hidden \(a.isHidden) albums \(main.contains(a.localIdentifier) ? "T" : "-")\(second.contains(a.localIdentifier) ? "B" : "-") date \(sameDate ? "= source" : "DIFFERS") location \(dist < 0 ? "none" : String(format: "%.1f m", dist)) \(a.pixelWidth)×\(a.pixelHeight) \(String(format: "%.1f s", a.duration)) source \(src == nil ? "MISSING" : "ok (fav \(src!.isFavorite) hidden \(src!.isHidden))") resources \(res)")
+        }
+    }
+
     /// Deletes every registered test item (system confirmation; to Recently Deleted), then the
     /// test albums if they are empty, then clears the registry.
     public static func removeSet(into r: SpikeReport, registry: TestSetRegistry = .init()) async {
@@ -93,9 +126,9 @@ public enum TestSetImporter {
     struct Variant {
         var favorite = false, hidden = false, secondAlbum = false
         init(index: Int) {
+            // No hidden copies: PhotoKit can't see hidden items (ARCHITECTURE.md → Verified, test set).
             switch index % 6 {
             case 0: favorite = true
-            case 1: hidden = true
             case 2: secondAlbum = true
             case 3: favorite = true; secondAlbum = true
             default: break
