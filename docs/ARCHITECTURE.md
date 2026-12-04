@@ -97,7 +97,7 @@ JOIN chat c ON c.ROWID = cmj.chat_id;
 ```
 - Dates: since 2001-01-01, nanoseconds on modern macOS (`AppleDate.date(fromChatDB:)`).
 - `filename` starts with `~` — expand with the user's home. `isOnDisk` = file exists at that path. Attachments that were never downloaded have `filename` NULL and `transfer_state` 0 but keep `total_bytes`.
-- **`total_bytes` undercounts Live Photos:** the paired `.mov` sits next to the `.heic` in the same `<GUID>` folder and has no attachment row of its own. Messages bytes must be measured on disk per attachment folder (file + siblings), falling back to `total_bytes` when the file isn't on this Mac.
+- **`total_bytes` is the right size, Live Photos included:** a Live Photo's `.mov` sits next to the `.heic` in the same `<GUID>` folder with no attachment row of its own, but the image row's `total_bytes` already covers both (file + video = `total_bytes` to 0.01%, see MessagesScanner below). Use `total_bytes`; measure on disk only when it is 0. Other unreferenced files in attachment folders (same-size `.mov` copies next to videos, extra `.mov`s, subfolders) are local-disk copies, not iCloud storage: `AttachmentRecord.extraLocalBytes`.
 - Rows with `mime_type` NULL and a `dyn.…` UTI, mostly `hide_attachment = 1`, are link-preview payloads (~13.5k rows, ~2.3 GB here). Count them as "link previews", not as media.
 - Deletion: only via Messages UI (conversation → Info → Photos/Files) or System Settings → General → Storage → Messages. With Messages in iCloud on, those deletions sync to all devices and can't be undone. Deleting files in Finder frees only local disk and can leave broken placeholders.
 - Opening a conversation: no documented URL for an existing conversation. `imessage://<handle>` / `sms:<handle>` may open a compose window to that person — test on macOS 27; otherwise show copyable instructions.
@@ -151,12 +151,19 @@ _(macOS 27.2.1, Xcode 27.0, Swift 6.4 — add findings with dates)_
 - Cancellation: breaking out after the first batch stops the scan within ~0.8 s.
 - Resource kinds 16 and 110 are undocumented; kept as `.other(raw)`.
 
+**MessagesScanner (M1 task 2, 2026-12-03)**
+- Full scan of the real data (snapshot, read, measure 41k attachments on disk) takes ~5.5 s.
+- `total_bytes` vs disk: for the 39,948 attachments on this Mac, `total_bytes` sums to 137.46 GB and file + Live Photo video (largest `.mov` directly beside an image) to 137.47 GB. The 4,385 images with such a `.mov` are the ~4,383 rows S2 found with file size ≠ `total_bytes`. So `total_bytes` includes the Live Photo video.
+- Next to 859 video attachments sits another `.mov`, 822 of them the same size as the video: copies. With extra `.mov`s and subfolders next to images, that is 21.7 GB of local-only copies (`extraLocalBytes`), not counted toward iCloud.
+- Kinds: video 94.2 GB (3,324), image 50.8 GB (23,405), link previews 2.3 GB (13,530), other 0.5 GB, audio 0.2 GB, stickers 36 MB. Not on this Mac: 10.5 GB (1,023 items). No chat: 474 items, 1.5 GB.
+- 728 of 2,081 chats have attachments. Top conversation 21.8 GB; one group chat has 6 items, 3.8 GB, none on this Mac.
+
 **S2 — chat.db (2026-12-03)**
 - All expected columns exist on macOS 27.2 (attachment has 27 columns, message 103). Snapshot copy of chat.db (705 MB) + WAL + SHM is near-instant; a read-only open of the copy sees un-checkpointed WAL rows (unit-tested).
 - 367k messages, 2,081 chats, 1,658 handles, 40,971 attachments. `SUM(total_bytes)` = **148.0 GB**; only 120 rows have 0, none NULL.
 - **Not-downloaded attachments keep `total_bytes`:** 864 rows with `transfer_state` 0 and no `filename` total 10.2 GB. `transfer_state` 5 = downloaded (39,870 on disk, 136.8 GB).
-- On disk: `~/Library/Messages/Attachments` holds 50,913 files, 166.0 GB allocated. 8,520 `.mov` files (43.4 GB) have no attachment row; 6,919 of them (33.9 GB) sit next to a referenced file — Live Photo videos (see Messages section above). The other ~9.5 GB of unreferenced files are probably leftovers.
-- Totals vs Apple's 217 GB: total_bytes 148 GB + Live Photo videos 34 GB ≈ 182 GB (+ other unreferenced files ≈ 192 GB). **~25–35 GB is still unexplained** (open question: older history only in iCloud? stale Apple figure?). Attachments start in 2019.
+- On disk: `~/Library/Messages/Attachments` holds 50,913 files, 166.0 GB allocated. 8,520 `.mov` files (43.4 GB) have no attachment row; 6,919 of them (33.9 GB) sit next to a referenced file. ~~These are Live Photo videos that `total_bytes` misses~~ — **corrected the same day:** `total_bytes` already includes Live Photo videos (11.7 GB); the rest are local copies (see MessagesScanner below).
+- Totals vs Apple's 217 GB: `total_bytes` 148 GB is the best measure. **~69 GB (32%) is unexplained** — open question: older history only in iCloud (attachments here start in 2019)? Messages text, or something else Apple counts? Stale Apple figure?
 - Per year: 5–27 GB/year since 2019; 2023–2026 are 23–27 GB each. Video is 94 GB of the 148 GB. Top conversation 21.8 GB; top 10 ≈ 75 GB.
 - 266 attachment rows have no message; 467 aren't reachable through chat joins. The main query loses ~1% of rows; fine for M1.
 
