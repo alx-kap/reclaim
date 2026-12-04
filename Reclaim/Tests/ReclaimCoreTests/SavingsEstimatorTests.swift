@@ -170,6 +170,7 @@ private func attachment(_ id: Int64, kind: AttachmentRecord.Kind, bytes: Int64, 
     #expect(b.byCategory[.photos]?.bytes == 4 * MB)
     #expect(b.byYear[2021]?.bytes == 27 * MB && b.byYear[2020]?.bytes == 5 * MB && b.byYear[0]?.count == 2)
     #expect(b.largest.map(\.localIdentifier) == ["v", "s"])
+    #expect(b.localBytes == 30 * MB)   // stills are local in the fixture (3+1+20+2+4); videos and Live video parts aren't
 }
 
 @Test func messagesBreakdown() {

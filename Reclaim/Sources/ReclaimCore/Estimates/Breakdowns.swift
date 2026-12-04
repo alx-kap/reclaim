@@ -25,6 +25,8 @@ public struct PhotosBreakdown: Sendable {
     public var total = Tally()
     public var sharedAlbums = Tally()
     public var unknownSizeResources = 0
+    /// Bytes of the own library whose files are on this Mac (the rest is iCloud-only).
+    public var localBytes: Int64 = 0
     /// Largest assets of the own library, by known bytes.
     public var largest: [AssetRecord] = []
 
@@ -36,6 +38,7 @@ public struct PhotosBreakdown: Sendable {
             let b = a.knownBytes
             total.add(b)
             unknownSizeResources += a.unknownSizeCount
+            localBytes += a.localBytes
             byCategory[Self.category(of: a), default: Tally()].add(b)
             let year = a.creationDate.map { calendar.component(.year, from: $0) } ?? 0
             byYear[year, default: Tally()].add(b)

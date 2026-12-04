@@ -157,6 +157,11 @@ _(macOS 27.2.1, Xcode 27.0, Swift 6.4 — add findings with dates)_
 - Cancellation: breaking out after the first batch stops the scan within ~0.8 s.
 - Resource kinds 16 and 110 are undocumented; kept as `.other(raw)`.
 
+**App UI (M1 task 5, 2026-12-03)**
+- SwiftUI `.inspector` next to a `Table` inside `NavigationSplitView` → `VSplitView` was squeezed to a sliver even with `inspectorColumnWidth`; the app uses its own fixed-width `DetailColumn` instead.
+- `PHImageManager` thumbnails (high quality, network allowed, 240 px) for the 200 largest items load quickly; QuickLook thumbnails work for Messages attachments on disk (with FDA).
+- `open -n -F` gives a fresh window; the window grows to the content's minimum (1100 × 700).
+
 **SavingsEstimator (M1 task 4, 2026-12-03)** — on the cached index, own library only:
 | Lever | Estimate | From | Main exclusions |
 |---|---|---|---|

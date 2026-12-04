@@ -1,0 +1,93 @@
+import SwiftUI
+import ReclaimCore
+
+struct RootView: View {
+    @Environment(AuditModel.self) private var model
+
+    var body: some View {
+        if model.onboardingDone {
+            MainView()
+        } else {
+            OnboardingView()
+        }
+    }
+}
+
+enum SidebarItem: String, CaseIterable, Identifiable {
+    case overview = "Overview", photos = "Photos", messages = "Messages"
+    var id: String { rawValue }
+    var symbol: String {
+        switch self {
+        case .overview: "chart.pie"
+        case .photos: "photo.on.rectangle"
+        case .messages: "message"
+        }
+    }
+}
+
+struct MainView: View {
+    @Environment(AuditModel.self) private var model
+    @State private var section: SidebarItem? = .overview
+
+    var body: some View {
+        NavigationSplitView {
+            List(SidebarItem.allCases, selection: $section) { s in
+                Label(s.rawValue, systemImage: s.symbol).tag(s)
+            }
+            .navigationSplitViewColumnWidth(min: 160, ideal: 180)
+            .safeAreaInset(edge: .bottom) { ScanStatusFooter().padding(10) }
+        } detail: {
+            switch section ?? .overview {
+            case .overview: OverviewView(open: { section = $0 })
+            case .photos: PhotosView()
+            case .messages: MessagesView()
+            }
+        }
+        .onAppear { model.start() }
+        .toolbar {
+            ToolbarItem {
+                Button {
+                    model.refreshPermissions()
+                    model.rescanPhotos()
+                    model.rescanMessages()
+                } label: { Label("Rescan", systemImage: "arrow.clockwise") }
+                .help("Check Photos and Messages again")
+                .disabled(model.photosScan.isRunning || model.messagesScan.isRunning)
+            }
+        }
+    }
+}
+
+/// Scan progress in the sidebar.
+struct ScanStatusFooter: View {
+    @Environment(AuditModel.self) private var model
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            row("Photos", model.photosScan, model.photos?.scannedAt)
+            row("Messages", model.messagesScan, model.messages?.scannedAt)
+            Text("Read-only: Reclaim changes nothing.")
+                .font(.caption2).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private func row(_ name: String, _ state: ScanState, _ date: Date?) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            switch state {
+            case .running(let text, let fraction):
+                Text(text).font(.caption).lineLimit(2)
+                if let fraction { ProgressView(value: fraction).controlSize(.small) }
+                else { ProgressView().controlSize(.small) }
+            case .failed(let e):
+                Label("\(name): \(e)", systemImage: "exclamationmark.triangle").font(.caption).lineLimit(3)
+            case .idle:
+                if let date {
+                    Text("\(name) checked \(date.formatted(.relative(presentation: .named)))")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+}
