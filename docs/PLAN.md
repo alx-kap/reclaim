@@ -6,7 +6,7 @@ _Created 2026-12-03 from the planning conversation and competitor research (`doc
 - [x] **M0 — Project scaffold** (2026-12-03): Swift package (`ReclaimCore` + `Reclaim` app + tests), `build.sh`, Info.plist, docs.
 - [ ] **M1 — Read-only storage audit** ← **in progress** (branch `m1-audit`)
   - [x] Spikes S1–S4 (2026-12-03) — findings in ARCHITECTURE.md → Verified. Photos 430.7 GB measured (Apple ≈400); Messages 148 GB (`total_bytes`, which turned out to include Live Photo videos) vs Apple's 217 GB (69 GB gap open). Video dominates both: 357 GB in Photos, 94 GB in Messages.
-  - [x] 1 PhotoScanner (2026-12-03: `AssetRecord`/`ResourceRecord` model, batched `AsyncThrowingStream` scan with progress, cancellation and a user-album map; verified on the real library) · [x] 2 MessagesScanner (2026-12-03: snapshot → `AttachmentRecord`/`ConversationRecord`, on-disk check, Live Photo video and local-copy bytes, per-chat totals; fixture-tested; 5.5 s on the real data) · [ ] 3 IndexStore · [ ] 4 SavingsEstimator · [ ] 5 UI · [ ] 6 Export
+  - [x] 1 PhotoScanner (2026-12-03: `AssetRecord`/`ResourceRecord` model, batched `AsyncThrowingStream` scan with progress, cancellation and a user-album map; verified on the real library) · [x] 2 MessagesScanner (2026-12-03: snapshot → `AttachmentRecord`/`ConversationRecord`, on-disk check, Live Photo video and local-copy bytes, per-chat totals; fixture-tested; 5.5 s on the real data) · [x] 3 IndexStore (2026-12-03: SQLite cache + `AuditIndexer`; Photos incremental via persistent change tokens, Messages full rescan by design; cache loads in 0.04 s) · [ ] 4 SavingsEstimator · [ ] 5 UI · [ ] 6 Export
 - [ ] M2 — Messages toolkit
 - [ ] M3 — Replace engine + video re-encoder
 - [ ] M4 — Best shot: bursts & similar photos
@@ -24,6 +24,7 @@ _Append one line per work session: date, what was done, what's next, open questi
 - 2026-12-03 — M1 spikes S1–S4 done on the real library (read-only). App bundle moved to ~/Library/Caches/Reclaim/build (codesign vs iCloud). "Reclaim Dev" signing works; FDA persists. Next: M1 task 1 PhotoScanner. Open: the ~25–35 GB Messages gap vs Apple's 217 GB.
 - 2026-12-03 — M1 task 1 PhotoScanner done and checked against S1 on the real library (`--spike --scan-photos`). Next: task 2 MessagesScanner.
 - 2026-12-03 — M1 task 2 MessagesScanner done. Correction to S2: `total_bytes` already includes Live Photo videos; the extra `.mov` files are local copies (21.7 GB). Messages gap vs Apple is therefore ~69 GB, not 25–35. Next: task 3 IndexStore.
+- 2026-12-03 — M1 task 3 IndexStore + AuditIndexer done; checked on real data (full 25.6 s, cache 0.04 s, no-change incremental 0.09 s). Messages stays a full rescan (deletions). Next: task 4 SavingsEstimator.
 
 ---
 

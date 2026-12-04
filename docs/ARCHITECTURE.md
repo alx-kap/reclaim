@@ -110,7 +110,13 @@ JOIN chat c ON c.ROWID = cmj.chat_id;
 - Sharpness: variance of Laplacian (vImage/Accelerate or Core Image) on face crops / saliency region.
 - Messages ↔ Photos matching: pre-filter candidates by date window and aspect ratio before comparing prints; byte hashes rarely match because Messages re-encodes.
 
-## Index store (sketch)
+## Index store
+`IndexStore` (SQLite, `~/Library/Application Support/Reclaim/index.sqlite`) is a cache: `PRAGMA user_version` holds the schema version, and on a mismatch every table is dropped and the next scan refills it. `AuditIndexer` drives it:
+- **Photos:** full scan the first time, storing the archived `PHPersistentChangeToken` taken *before* the scan. Afterwards `fetchPersistentChanges(since:)` gives inserted/updated/deleted asset IDs; changed assets are re-read and upserted. Album membership is rebuilt every time (0.1 s) and all `album_count`s rewritten, because adding an asset to an album may not mark the asset changed. `persistentChangeTokenExpired` / `persistentChangeDetailsUnavailable` → full scan.
+- **Messages:** always a full rescan (5.5 s here). Incremental by max ROWID would miss deletions, and M2's guided deletion needs to see them.
+- Conversation totals aren't stored; they're recomputed from the attachments on load.
+
+Planned tables for later milestones (sketch):
 ```
 assets(local_id PK, media_type, subtypes, source_type, burst_id, burst_sel, favorite, hidden, edited,
        created, lat, lon, w, h, duration, bytes_total, bytes_original, bytes_paired_video, bytes_raw,
@@ -150,6 +156,10 @@ _(macOS 27.2.1, Xcode 27.0, Swift 6.4 — add findings with dates)_
 - User-album map: 52 regular albums (folders included) walked in 0.1 s; 2,113 assets in ≥ 1 album, 208 in ≥ 2. Assets protected from auto-selection (favorite/hidden/edited/in an album): 5,026.
 - Cancellation: breaking out after the first batch stops the scan within ~0.8 s.
 - Resource kinds 16 and 110 are undocumented; kept as `.other(raw)`.
+
+**IndexStore (M1 task 3, 2026-12-03)**
+- Real data: full Photos scan into the index 25.6 s; Messages scan + store 5.4 s; loading everything back from the cache 0.04 s (21,178 assets, 40,971 attachments, 2,081 chats); totals identical to the scans. `index.sqlite` is 21.7 MB.
+- Incremental Photos refresh with no changes: 0.09 s, 0 changes. Not yet exercised with real changes (we don't modify the library; iCloud sync activity will show up in later runs).
 
 **MessagesScanner (M1 task 2, 2026-12-03)**
 - Full scan of the real data (snapshot, read, measure 41k attachments on disk) takes ~5.5 s.

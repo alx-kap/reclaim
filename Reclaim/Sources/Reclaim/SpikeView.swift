@@ -32,6 +32,14 @@ struct SpikeView: View {
         r.add("# Reclaim spike report \(Date().formatted(.iso8601))")
         r.add("macOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
         let skipPhotos = CommandLine.arguments.contains("--no-photos")
+        if CommandLine.arguments.contains("--index") {
+            status = "Indexing…"
+            _ = await PhotoScanner.requestAccess()
+            await IndexCheck.run(into: r)
+            report = r.text
+            save(r)
+            return
+        }
         if CommandLine.arguments.contains("--scan-messages") {
             status = "Running MessagesScanner…"
             await MessagesScannerCheck.run(into: r)

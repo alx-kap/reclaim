@@ -34,28 +34,62 @@ public final class SQLiteDatabase {
     }
 
     /// Runs a query and calls `row` for every result row.
-    public func query(_ sql: String, _ bindings: [Value] = [], row: (Row) throws -> Void) throws {
+    public func query(_ sql: String, _ bindings: [Value] = [], row: (Row) throws -> Void = { _ in }) throws {
+        let stmt = try prepare(sql)
+        try stmt.run(bindings, row: row)
+    }
+
+    /// A prepared statement, for running the same insert many times.
+    public func prepare(_ sql: String) throws -> Statement {
         var stmt: OpaquePointer?
-        guard sqlite3_prepare_v2(handle, sql, -1, &stmt, nil) == SQLITE_OK else {
+        guard sqlite3_prepare_v2(handle, sql, -1, &stmt, nil) == SQLITE_OK, let stmt else {
             throw Error(message: "prepare: \(String(cString: sqlite3_errmsg(handle))) — \(sql)")
         }
-        defer { sqlite3_finalize(stmt) }
-        for (i, value) in bindings.enumerated() {
-            let idx = Int32(i + 1)
-            switch value {
-            case .null: sqlite3_bind_null(stmt, idx)
-            case .int(let v): sqlite3_bind_int64(stmt, idx, v)
-            case .double(let v): sqlite3_bind_double(stmt, idx, v)
-            case .text(let v): sqlite3_bind_text(stmt, idx, v, -1, SQLITE_TRANSIENT)
-            }
+        return Statement(db: handle, stmt: stmt)
+    }
+
+    /// Runs `body` in a transaction; rolls back if it throws.
+    public func transaction<T>(_ body: () throws -> T) throws -> T {
+        try execute("BEGIN IMMEDIATE")
+        do {
+            let result = try body()
+            try execute("COMMIT")
+            return result
+        } catch {
+            try? execute("ROLLBACK")
+            throw error
         }
-        while true {
-            let rc = sqlite3_step(stmt)
-            if rc == SQLITE_DONE { break }
-            guard rc == SQLITE_ROW else {
-                throw Error(message: "step: \(String(cString: sqlite3_errmsg(handle)))")
+    }
+
+    public final class Statement {
+        let db: OpaquePointer?
+        let stmt: OpaquePointer
+
+        init(db: OpaquePointer?, stmt: OpaquePointer) { self.db = db; self.stmt = stmt }
+        deinit { sqlite3_finalize(stmt) }
+
+        public func run(_ bindings: [Value] = [], row: (Row) throws -> Void = { _ in }) throws {
+            sqlite3_reset(stmt)
+            sqlite3_clear_bindings(stmt)
+            for (i, value) in bindings.enumerated() {
+                let idx = Int32(i + 1)
+                switch value {
+                case .null: sqlite3_bind_null(stmt, idx)
+                case .int(let v): sqlite3_bind_int64(stmt, idx, v)
+                case .double(let v): sqlite3_bind_double(stmt, idx, v)
+                case .text(let v): sqlite3_bind_text(stmt, idx, v, -1, SQLITE_TRANSIENT)
+                case .blob(let v):
+                    _ = v.withUnsafeBytes { sqlite3_bind_blob(stmt, idx, $0.baseAddress, Int32(v.count), SQLITE_TRANSIENT) }
+                }
             }
-            try row(Row(stmt: stmt!))
+            while true {
+                let rc = sqlite3_step(stmt)
+                if rc == SQLITE_DONE { break }
+                guard rc == SQLITE_ROW else {
+                    throw Error(message: "step: \(String(cString: sqlite3_errmsg(db)))")
+                }
+                try row(Row(stmt: stmt))
+            }
         }
     }
 
@@ -67,7 +101,13 @@ public final class SQLiteDatabase {
     }
 
     public enum Value {
-        case null, int(Int64), double(Double), text(String)
+        case null, int(Int64), double(Double), text(String), blob(Data)
+
+        public static func optional(_ v: Int64?) -> Value { v.map(Value.int) ?? .null }
+        public static func optional(_ v: String?) -> Value { v.map(Value.text) ?? .null }
+        public static func optional(_ v: Double?) -> Value { v.map(Value.double) ?? .null }
+        public static func bool(_ v: Bool) -> Value { .int(v ? 1 : 0) }
+        public static func optional(_ v: Bool?) -> Value { v.map { .int($0 ? 1 : 0) } ?? .null }
     }
 
     public struct Row {
@@ -76,6 +116,13 @@ public final class SQLiteDatabase {
         public func int(_ i: Int32) -> Int64 { sqlite3_column_int64(stmt, i) }
         public func optionalInt(_ i: Int32) -> Int64? { isNull(i) ? nil : int(i) }
         public func double(_ i: Int32) -> Double { sqlite3_column_double(stmt, i) }
+        public func optionalDouble(_ i: Int32) -> Double? { isNull(i) ? nil : double(i) }
+        public func bool(_ i: Int32) -> Bool { int(i) != 0 }
+        public func optionalBool(_ i: Int32) -> Bool? { isNull(i) ? nil : bool(i) }
+        public func data(_ i: Int32) -> Data? {
+            guard let p = sqlite3_column_blob(stmt, i) else { return isNull(i) ? nil : Data() }
+            return Data(bytes: p, count: Int(sqlite3_column_bytes(stmt, i)))
+        }
         public func string(_ i: Int32) -> String? {
             guard let c = sqlite3_column_text(stmt, i) else { return nil }
             return String(cString: c)

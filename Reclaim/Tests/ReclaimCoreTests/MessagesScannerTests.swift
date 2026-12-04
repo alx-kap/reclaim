@@ -3,7 +3,7 @@ import Testing
 @testable import ReclaimCore
 
 /// A fake home with ~/Library/Messages/chat.db and an Attachments folder. No real data.
-private struct Fixture {
+struct ChatFixture {
     let home: URL
     var db: URL { home.appending(path: "Library/Messages/chat.db") }
 
@@ -44,8 +44,8 @@ private struct Fixture {
 private let t1: Int64 = 700_000_000 * 1_000_000_000
 private let t2: Int64 = 710_000_000 * 1_000_000_000
 
-private func fixture() throws -> Fixture {
-    let f = try Fixture()
+func makeChatFixture() throws -> ChatFixture {
+    let f = try ChatFixture()
     let heic = try f.file("ab/01/GUID-1/IMG_1.HEIC", bytes: 2_000)
     try f.file("ab/01/GUID-1/IMG_1.MOV", bytes: 3_000)            // Live Photo video, no row
     try f.file("ab/01/GUID-1/IMG_1 copy.MOV", bytes: 1_000)       // smaller extra .mov → extra local
@@ -77,7 +77,7 @@ private func fixture() throws -> Fixture {
 }
 
 @Test func scansAttachmentsAndConversations() throws {
-    let f = try fixture()
+    let f = try makeChatFixture()
     defer { f.remove() }
     let result = try MessagesScanner(databaseURL: f.db, homeDirectory: f.home.path).run()
     let a = Dictionary(uniqueKeysWithValues: result.attachments.map { ($0.rowID, $0) })
@@ -145,7 +145,7 @@ private func fixture() throws -> Fixture {
 }
 
 @Test func streamEndsWithFinished() async throws {
-    let f = try fixture()
+    let f = try makeChatFixture()
     defer { f.remove() }
     var sawFinished = false
     for try await e in MessagesScanner(databaseURL: f.db, homeDirectory: f.home.path).scan() {
