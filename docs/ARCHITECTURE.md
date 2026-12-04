@@ -157,6 +157,14 @@ _(macOS 27.2.1, Xcode 27.0, Swift 6.4 — add findings with dates)_
 - Cancellation: breaking out after the first batch stops the scan within ~0.8 s.
 - Resource kinds 16 and 110 are undocumented; kept as `.other(raw)`.
 
+**M3 calibration, first pass (2026-12-03)** — 13 real videos (40–500 MB, spread over years and resolution classes), balanced preset with the real frame rate; originals copied to the work folder, encoded, deleted. Nothing written to Photos.
+- Encoder works on real iPhone files: HEVC 8/10-bit, HDR (HLG) kept as 10-bit with its color tags, audio passthrough. Hardware encode is fast: a 216 MB 4K60 clip in 11 s.
+- Frame rates: 10 of 13 samples are 60 fps (iPhone default here), so the estimator's 60 fps assumption is mostly right.
+- Size: 4K mean ratio 0.35 (output/input), 1080p 0.34, 720p 0.15, SD 0.81. Projected onto all candidates: **~207 GB** vs the estimator's 231 GB (−10%).
+- **Quality is uneven** (PSNR of luma, tone-mapped for HDR; ~40+ dB is near-transparent, < 30 dB shows artifacts): 4K 35–44 dB; 1080p 31–43 dB; **720p60 HDR at 3 Mbps 23–32 dB — too low.** Lowest results come with ratios ≤ 0.2, i.e. when the target is far below the source bitrate. The table needs higher 720p/1080p60 targets (HDR in particular) and/or a floor relative to the source bitrate before M3 uses it. Side-by-side stills: `~/Library/Caches/Reclaim/calibration/`.
+- Dropped by the encoder: **Dolby Vision metadata** (3 of 13; the HLG base layer stays), **timed metadata tracks** (`meta`, 3–5 per iPhone clip) and a `text` track on one older file. What those `meta` tracks hold and whether Photos needs them must be checked before the replace engine relies on the output.
+- Test-fixture lesson: an `AVAssetWriter` with audio and video must be fed with `requestMediaDataWhenReady` per track (or interleaved carefully); writing all video, then all audio, deadlocks after ~1 s of media.
+
 **App UI (M1 task 5, 2026-12-03)**
 - SwiftUI `.inspector` next to a `Table` inside `NavigationSplitView` → `VSplitView` was squeezed to a sliver even with `inspectorColumnWidth`; the app uses its own fixed-width `DetailColumn` instead.
 - `PHImageManager` thumbnails (high quality, network allowed, 240 px) for the 200 largest items load quickly; QuickLook thumbnails work for Messages attachments on disk (with FDA).
