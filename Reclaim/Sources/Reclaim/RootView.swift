@@ -32,7 +32,7 @@ struct MainView: View {
     @Environment(AuditModel.self) private var model
     @State private var section: SidebarItem? = .overview
     @State private var videos = VideosModel()
-    @State private var cleanup = CleanupSession()
+    @State private var cleanup = MessagesCleanupModel()
 
     var body: some View {
         NavigationSplitView {
@@ -47,7 +47,7 @@ struct MainView: View {
             case .photos: PhotosView()
             case .videos: VideosView(model: videos)
             case .messages: MessagesView()
-            case .cleanup: CleanupFlowView(session: cleanup)
+            case .cleanup: MessagesCleanupView(cleanup: cleanup)
             }
         }
         .onAppear { model.start() }

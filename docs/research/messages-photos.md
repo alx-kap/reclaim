@@ -60,3 +60,5 @@ After deleting: items stay in Messages' **Recently Deleted for up to 30 days** a
 3. **Not run.** Driving System Settings proved too fragile: the window can open on another pane, the list only appears after Storage finishes calculating, and finding elements in its large accessibility tree was slow enough to hang twice. The author judged the automation too fragile (2026-12-04). Nothing was selected or deleted.
 
 **Conclusion:** no robust way exists for an app to delete, or reliably select, Messages attachments on macOS. Reclaim should identify and explain, and leave deletion as a clear manual step in Apple's own UI.
+
+**Built instead (2026-12-04):** Clean Up Messages shows a list that mirrors the Settings list (same order, names and sizes) and marks each row Safe or Keep; the user deletes there. The Settings list's "Last Accessed" column can't be mirrored: reading files to compare them updates their access date.

@@ -107,31 +107,6 @@ public enum StorageListProbe {
         }
     }
 
-    /// Opens the list and selects the one row with this name and displayed size, then leaves the
-    /// sheet open for the user to review and press Delete… themselves. Never presses Delete.
-    /// Launch: `--spike --storage-select <name> <size, e.g. "612 MB">`.
-    public static func select(name: String, size: String, into r: SpikeReport) async {
-        r.section("Select one row in the Messages list")
-        guard AXIsProcessTrusted() else { r.add("Accessibility not granted"); return }
-        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.settings.Storage")!)
-        guard let app = await waitFor(seconds: 15, { NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.systempreferences").first }) else { return }
-        let root = AXUIElementCreateApplication(app.processIdentifier)
-        if sheetTable(root) == nil {
-            guard let button = await waitFor(seconds: 120, { messagesDetailButton(root) }) else { r.add("No Messages row"); return }
-            AXUIElementPerformAction(button, kAXPressAction as CFString)
-        }
-        guard let table = await waitFor(seconds: 30, { sheetTable(root) }) else { r.add("No table"); return }
-        try? await Task.sleep(for: .seconds(2))
-        let rows = (attr(table, kAXRowsAttribute) as? [AXUIElement]) ?? []
-        let hits = rows.filter { let t = staticTexts($0); return t[safe: 0] == name && t[safe: 2] == size }
-        r.add("Rows: \(rows.count); rows named \(name) at \(size): \(hits.count)")
-        guard hits.count == 1, let row = hits.first else { r.add("Not exactly one match: nothing selected."); return }
-        let err = AXUIElementSetAttributeValue(table, kAXSelectedRowsAttribute as CFString, [row] as CFArray)
-        AXUIElementPerformAction(row, "AXScrollToVisible" as CFString)
-        let selected = (attr(table, kAXSelectedRowsAttribute) as? [AXUIElement])?.count ?? -1
-        r.add("Set selection: \(err == .success ? "ok" : "error \(err.rawValue)"); selected rows now: \(selected). Sheet left open; Delete is up to the user.")
-    }
-
     // MARK: Helpers
 
     /// The table inside an open sheet, searching only sheets (fast; no full-tree walk).
