@@ -63,6 +63,12 @@ struct SpikeView: View {
             save(r)
             return
         }
+        if args.contains("--export-check") {
+            await ExportCheck.run(into: r)
+            report = r.text
+            save(r)
+            return
+        }
         if args.contains("--match-photos") {
             _ = await PhotoScanner.requestAccess()
             let count = args.contains("--all") ? nil : args.firstIndex(of: "--count").flatMap { i in i + 1 < args.count ? Int(args[i + 1]) : nil } ?? 300

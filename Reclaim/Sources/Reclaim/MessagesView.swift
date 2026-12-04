@@ -259,6 +259,7 @@ struct ConversationDetail: View {
     let chat: ConversationRecord
     @State private var list: ListKind = .largest
     @State private var comparing: (AttachmentRecord, PhotosMatcher.Match)?
+    @State private var saving = false
 
     enum ListKind: Hashable { case largest, inPhotos }
 
@@ -280,6 +281,8 @@ struct ConversationDetail: View {
                     Text("Suggestions").font(.headline).padding(.top, 6)
                     ForEach(t.suggestions, id: \.kind) { SuggestionRow(suggestion: $0) }
                 }
+                Button("Save Attachments…", systemImage: "square.and.arrow.down") { saving = true }
+                    .padding(.top, 4)
                 Picker("Show", selection: $list) {
                     Text("Largest").tag(ListKind.largest)
                     Text("In Photos").tag(ListKind.inPhotos)
@@ -318,6 +321,7 @@ struct ConversationDetail: View {
             .padding()
         }
         .onChange(of: chat.rowID) { list = .largest }
+        .sheet(isPresented: $saving) { SaveAttachmentsSheet(chat: chat) }
         .sheet(isPresented: Binding(get: { comparing != nil }, set: { if !$0 { comparing = nil } })) {
             if let (a, m) = comparing { MatchCompareSheet(attachment: a, match: m) }
         }
