@@ -63,9 +63,14 @@ public final class ReplaceEngine: @unchecked Sendable {
     /// Journals a batch: one item per identifier, `planned` with a snapshot of what must be
     /// carried, or `skipped` with the reason. Returns the batch id.
     public func plan(_ ids: [String], preset: ReencodeProfile.Preset, now: Date = Date()) throws -> String {
-        try TestSetGuard.check(ids, registry: registry)
+        try plan(ids.map { ($0, preset) }, now: now)
+    }
+
+    /// Same, with a preset per video.
+    public func plan(_ entries: [(id: String, preset: ReencodeProfile.Preset)], now: Date = Date()) throws -> String {
+        try TestSetGuard.check(entries.map(\.id), registry: registry)
         let batch = "\(ISO8601DateFormatter().string(from: now))-\(UUID().uuidString.prefix(4))"
-        for id in ids {
+        for (id, preset) in entries {
             guard let asset = Self.fetch(id) else {
                 try journal.add(batch: batch, sourceID: id, preset: preset.rawValue, state: .skipped, snapshot: nil, note: "not found")
                 continue
@@ -124,22 +129,33 @@ public final class ReplaceEngine: @unchecked Sendable {
 
     /// Advances every unfinished item of `batch` up to `assetVerified` (or failed/skipped).
     /// Nothing is deleted here. Safe to call again after a crash: each item resumes from its state.
-    public func run(batch: String, status: @escaping @Sendable (String) -> Void = { _ in }) async {
+    /// What the engine is doing for one journal item; `fraction` nil marks the start of a phase.
+    public struct Progress: Sendable {
+        public enum Phase: String, Sendable { case downloading, encoding, checkingFile, adding, checkingItem, finished }
+        public var item: Int64
+        public var phase: Phase
+        public var fraction: Double?
+    }
+
+    public func run(batch: String, progress: @escaping @Sendable (Progress) -> Void = { _ in }) async {
         guard let items = try? journal.items(batch: batch) else { return }
-        for (n, item) in items.enumerated() where !item.state.isFinal && item.state != .assetVerified {
+        for item in items where !item.state.isFinal && item.state != .assetVerified {
             if Task.isCancelled { return }
             do {
-                try await advance(item) { status("Item \(n + 1)/\(items.count): \($0)") }
+                try await advance(item, progress: progress)
             } catch is CancellationError {
                 return
             } catch {
                 try? journal.update(item.id, to: .failed, note: "\(error)")
                 cleanUp(item)
             }
+            progress(.init(item: item.id, phase: .finished))
         }
     }
 
-    func advance(_ start: ReplaceJournal.Item, status: @escaping @Sendable (String) -> Void) async throws {
+    func advance(_ start: ReplaceJournal.Item, progress: @escaping @Sendable (Progress) -> Void) async throws {
+        let id = start.id
+        func report(_ phase: Progress.Phase, _ fraction: Double? = nil) { progress(.init(item: id, phase: phase, fraction: fraction)) }
         guard let snap = start.snapshot, let preset = ReencodeProfile.Preset(rawValue: start.preset) else {
             throw EngineError.fileCheck("journal item has no snapshot")
         }
@@ -153,20 +169,20 @@ public final class ReplaceEngine: @unchecked Sendable {
             switch state {
             case .planned:
                 try TestSetGuard.check([start.sourceID], registry: registry)
-                status("downloading")
+                report(.downloading)
                 _ = try await OriginalDownloader.downloadVideo(localIdentifier: start.sourceID, to: dir) { p in
-                    status("downloading \(Int(p * 100))%")
+                    progress(.init(item: id, phase: .downloading, fraction: p))
                 }
                 try journal.update(start.id, to: .downloaded); state = .downloaded
                 crashIfRequested(.afterDownload)
 
             case .downloaded:
                 guard fm.fileExists(atPath: src.path) else { state = .planned; continue }
-                status("encoding")
+                report(.encoding)
                 let result: VideoReencoder.Result
                 do {
                     result = try await VideoReencoder.encode(src, to: out, settings: .init(preset: preset)) { p in
-                        status("encoding \(Int(p * 100))%")
+                        progress(.init(item: id, phase: .encoding, fraction: p))
                     }
                 } catch VideoReencoder.EncodeError.notSmaller(let ratio) {
                     try journal.update(start.id, to: .skipped, note: "would only shrink to \(Int(ratio * 100))%")
@@ -184,7 +200,7 @@ public final class ReplaceEngine: @unchecked Sendable {
 
             case .transformed:
                 guard fm.fileExists(atPath: out.path), fm.fileExists(atPath: src.path) else { state = .planned; continue }
-                status("checking the file")
+                report(.checkingFile)
                 let summary = try await verifyFile(src, out)
                 try journal.update(start.id, to: .fileVerified, note: summary); state = .fileVerified
 
@@ -192,14 +208,14 @@ public final class ReplaceEngine: @unchecked Sendable {
                 guard fm.fileExists(atPath: out.path) else { state = .planned; continue }
                 try TestSetGuard.check([start.sourceID], registry: registry)
                 guard let source = Self.fetch(start.sourceID) else { throw EngineError.sourceMissing }
-                status("adding to Photos")
+                report(.adding)
                 try journal.update(start.id, to: .creating)
                 crashIfRequested(.beforeCreate)
-                let id = try await create(out, like: snap, location: source.location)
+                let created = try await create(out, like: snap, location: source.location)
                 crashIfRequested(.afterCreate)
-                try registry.add([.init(localIdentifier: id, sourceIdentifier: start.sourceID, note: "replacement of \(start.sourceID)")])
-                try journal.update(start.id, to: .created, newID: id)
-                newID = id; state = .created
+                try registry.add([.init(localIdentifier: created, sourceIdentifier: start.sourceID, note: "replacement of \(start.sourceID)")])
+                try journal.update(start.id, to: .created, newID: created)
+                newID = created; state = .created
                 cleanUp(start)
 
             case .creating:
@@ -215,7 +231,7 @@ public final class ReplaceEngine: @unchecked Sendable {
 
             case .created:
                 guard let newID else { throw EngineError.creationFailed }
-                status("checking the new item")
+                report(.checkingItem)
                 let summary = try verifyAsset(newID, like: snap, outputBytes: outputBytes)
                 try journal.update(start.id, to: .assetVerified, note: summary)
                 return

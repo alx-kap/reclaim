@@ -15,7 +15,7 @@ public enum ReplaceRun {
             // Resume anything unfinished first.
             for batch in Set(try journal.unfinished().map(\.batch)).sorted() {
                 r.add("Resuming batch \(batch)")
-                await engine.run(batch: batch, status: status)
+                await engine.run(batch: batch, progress: textProgress(status))
             }
             let journaled = Set(try journal.items().filter { $0.state != .failed }.map(\.sourceID))
             let candidates = try engine.registry.load()
@@ -25,11 +25,15 @@ public enum ReplaceRun {
             guard !candidates.isEmpty else { r.add("No test copies left to replace."); report(into: r, journal: journal); return }
             let batch = try engine.plan(candidates, preset: preset)
             r.add("Planned batch \(batch): \(candidates.count) item(s)")
-            await engine.run(batch: batch, status: status)
+            await engine.run(batch: batch, progress: textProgress(status))
             report(into: r, journal: journal, batch: batch)
         } catch {
             r.add("Failed: \(error)")
         }
+    }
+
+    static func textProgress(_ status: @escaping @Sendable (String) -> Void) -> @Sendable (ReplaceEngine.Progress) -> Void {
+        { p in status("Item \(p.item): \(p.phase.rawValue)" + (p.fraction.map { " \(Int($0 * 100))%" } ?? "")) }
     }
 
     public static func deleteOriginals(into r: SpikeReport, crashAt: ReplaceEngine.CrashPoint? = nil) async {

@@ -18,15 +18,19 @@ public enum VideoQuality {
         public var ssimMinimum: Double { ssim.min() ?? 0 }
     }
 
-    public static func compare(_ original: URL, _ encoded: URL, samples: Int = 8, maxDimension: CGFloat = 960) async throws -> Report {
-        let duration = try await AVURLAsset(url: original).load(.duration).seconds
+    /// `range`: the encode is a sample of the original starting at `start` (seconds), `length` long.
+    public static func compare(_ original: URL, _ encoded: URL, samples: Int = 8, maxDimension: CGFloat = 960,
+                               range: (start: Double, length: Double)? = nil) async throws -> Report {
+        let duration: Double
+        if let range { duration = range.length } else { duration = try await AVURLAsset(url: original).load(.duration).seconds }
+        let offset = range?.start ?? 0
         let a = generator(original, maxDimension), b = generator(encoded, maxDimension)
         var values: [Double] = [], structural: [Double] = []
         for i in 0..<samples {
             try Task.checkCancellation()
-            let t = CMTime(seconds: duration * (Double(i) + 0.5) / Double(samples), preferredTimescale: 600)
-            let (ia, _) = try await a.image(at: t)
-            let (ib, _) = try await b.image(at: t)
+            let x = duration * (Double(i) + 0.5) / Double(samples)
+            let (ia, _) = try await a.image(at: CMTime(seconds: offset + x, preferredTimescale: 600))
+            let (ib, _) = try await b.image(at: CMTime(seconds: x, preferredTimescale: 600))
             let w = ia.width, h = ia.height
             let la = luma(ia, w, h), lb = luma(ib, w, h)
             values.append(psnr(la, lb))

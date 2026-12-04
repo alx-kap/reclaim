@@ -20,6 +20,8 @@ public enum VideoReencoder {
         public var rateControl: RateControl
         /// Refuse the result when it is larger than this fraction of the input.
         public var maximumOutputRatio: Double = 0.9
+        /// Encode only this part (for previews). The output starts at time zero.
+        public var timeRange: CMTimeRange?
         public init(videoBitrate: Double) { rateControl = .averageBitrate(videoBitrate) }
         public init(quality: Double) { rateControl = .constantQuality(quality) }
 
@@ -73,6 +75,7 @@ public enum VideoReencoder {
 
         try? FileManager.default.removeItem(at: output)
         let reader = try AVAssetReader(asset: asset)
+        if let range = settings.timeRange { reader.timeRange = range }
         let writer = try AVAssetWriter(outputURL: output, fileType: .mov)
         writer.metadata = metadata
         writer.shouldOptimizeForNetworkUse = false
@@ -158,17 +161,18 @@ public enum VideoReencoder {
 
         guard reader.startReading() else { throw EncodeError.readerFailed(reader.error.map { "\($0)" } ?? "start") }
         guard writer.startWriting() else { throw EncodeError.writerFailed(writer.error.map { "\($0)" } ?? "start") }
-        writer.startSession(atSourceTime: .zero)
+        writer.startSession(atSourceTime: settings.timeRange?.start ?? .zero)
 
         let cancelled = Flag()
-        let duration = max(info.duration, 0.001)
+        let duration = max(settings.timeRange?.duration.seconds ?? info.duration, 0.001)
+        let startSeconds = settings.timeRange?.start.seconds ?? 0
         do {
             try await withTaskCancellationHandler {
                 try await withThrowingTaskGroup(of: Void.self) { group in
                     for (i, (out, inp)) in pairs.enumerated() {
                         group.addTask {
                             await pump(out, into: inp, queue: DispatchQueue(label: "reclaim.encode.\(i)"), cancelled: cancelled) { t in
-                                if i == 0 { progress(min(1, t / duration)) }
+                                if i == 0 { progress(min(1, max(0, t - startSeconds) / duration)) }
                             }
                         }
                     }

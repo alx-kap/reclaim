@@ -15,12 +15,13 @@ struct RootView: View {
 }
 
 enum SidebarItem: String, CaseIterable, Identifiable {
-    case overview = "Overview", photos = "Photos", messages = "Messages"
+    case overview = "Overview", photos = "Photos", videos = "Shrink Videos", messages = "Messages"
     var id: String { rawValue }
     var symbol: String {
         switch self {
         case .overview: "chart.pie"
         case .photos: "photo.on.rectangle"
+        case .videos: "film.stack"
         case .messages: "message"
         }
     }
@@ -29,6 +30,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
 struct MainView: View {
     @Environment(AuditModel.self) private var model
     @State private var section: SidebarItem? = .overview
+    @State private var videos = VideosModel()
 
     var body: some View {
         NavigationSplitView {
@@ -41,6 +43,7 @@ struct MainView: View {
             switch section ?? .overview {
             case .overview: OverviewView(open: { section = $0 })
             case .photos: PhotosView()
+            case .videos: VideosView(model: videos)
             case .messages: MessagesView()
             }
         }
@@ -92,7 +95,7 @@ struct ScanStatusFooter: View {
         VStack(alignment: .leading, spacing: 6) {
             row("Photos", model.photosScan, model.photos?.scannedAt)
             row("Messages", model.messagesScan, model.messages?.scannedAt)
-            Text("Read-only: Reclaim changes nothing.")
+            Text("Nothing is removed without your review.")
                 .font(.caption2).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

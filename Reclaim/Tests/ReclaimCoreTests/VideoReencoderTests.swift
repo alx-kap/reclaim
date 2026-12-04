@@ -151,3 +151,16 @@ private func metadataValue(_ url: URL, _ key: AVMetadataKey) async throws -> Str
     }
     #expect(values == ["group 0", "group 1", "group 2", "group 3"])
 }
+
+@Test func timeRangeEncodesOnlyThatPart() async throws {
+    let dir = try VideoFixtures.tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let src = dir.appending(path: "src.mov"), out = dir.appending(path: "clip.mov")
+    try await VideoFixtures.make(at: src, seconds: 3, timedMetadata: true)
+    var s = VideoReencoder.Settings(preset: .balanced)
+    s.maximumOutputRatio = 100
+    s.timeRange = CMTimeRange(start: CMTime(seconds: 1, preferredTimescale: 600), duration: CMTime(seconds: 1, preferredTimescale: 600))
+    _ = try await VideoReencoder.encode(src, to: out, settings: s)
+    let d = try await AVURLAsset(url: out).load(.duration).seconds
+    #expect(abs(d - 1) < 0.15)
+}
