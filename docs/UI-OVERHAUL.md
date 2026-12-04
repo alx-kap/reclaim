@@ -1,0 +1,107 @@
+# Reclaim — UI overhaul plan
+
+_Drafted 2026-12-04. Replaces the "UI polish pass" follow-up in PLAN.md (M3)._
+
+**Status:** Phase 0 in progress. Clickable mockups (private design canvas "Reclaim UI overhaul mockups") cover Welcome, Home, Make Videos Smaller, Messages Already in Photos, Photos and Messages storage, History and the Check iCloud sheet. The author approved the direction on 2026-12-04; then Phase 1.
+
+**Phase 1 (2026-12-04, branch `ui-overhaul`):** `Sources/Reclaim/Design/`: `DesignSystem.swift` (spacing, type, colours with dark variants), `ByteFormat.short` (one rounding rule, tested), `HeroNumber`, `SectionHeader`, `StatusTag`, `StorageBar`, `MediaGrid`/`MediaTile`, `JobScreen` (native `.inspector` + ⌥⌘I), `PrimaryActionBar`, `DoneState`, `GroupedRows`/`JobRow`/`StepRow`, button helpers. Gallery: `--gallery`. Checked in the app (dark mode): Home parts, job grid with selection and inspector. Not yet tried: the shrink → ready → done flow in the gallery, light mode, VoiceOver. `Card`/`StatTile`/`SizeBarRow` stay until Phases 2–5 replace their users. Next: Phase 2 (navigation, Home, Settings, Check iCloud sheet).
+
+## 1. Goal
+Clean, modern and native. **Simple enough for a 70-year-old** to free space without help. **Powerful enough** that the author can still see every number, filter, compare and export.
+
+These two goals don't need two modes. Use one rule throughout: **the simple path is what you see first, and the power is one click deeper** (inspector, table columns, menus, keyboard). Don't add a "Simple / Advanced" switch.
+
+## 2. Why it feels like "AI slop" today
+Taken from the current screens (Overview, Photos, Shrink Videos, Messages, Clean Up Messages):
+
+1. **The app is laid out like an engineering report, not around what the user wants to do.** The sidebar mixes data sources (Photos, Messages) with jobs (Shrink Videos, Clean Up Messages). The Overview is an audit with "Planned for M3" tags, "How this is estimated" links, and GB fields to fill in.
+2. **Tile soup.** Every screen opens with a row of 4–5 identical stat tiles, then rounded cards that each carry a title and a gray subtitle. Nothing stands out, so no screen has a clear focal point.
+3. **Gray explanatory text everywhere.** Subtitles under titles, hints next to controls, captions under rows, a footer that reads "Nothing is removed without your review." Some of it is small (`.caption`/`.caption2`) and low-contrast, so it's hard to read for older eyes. There are about 70 `.secondary` styles across the views.
+4. **Too many decorative styles:** gradient bars, coloured capsule tags, `~` prefixes, a ✨ sparkles icon, and filenames such as `IMG_7364.MOV` where a picture would be clearer.
+5. **No shared pattern.** Each job screen invented its own layout. Clean Up Messages has a hero number and three step cards. Shrink Videos has tiles, a segmented control, a list and a bottom bar. Neither looks like the other or like the analytics tabs.
+6. **Jargon shows on the surface:** 1080p, HEVC-style quality names, "Safe/Keep" badges, "Unpicked burst frames", "Within 4% of Apple's figure".
+
+## 3. Proposed information architecture
+
+```
+Sidebar
+  Home                      ← start here; one number, a short list of jobs
+  ── Free Up Space ──
+  Make Videos Smaller       (Shrink Videos)
+  Messages Already in Photos (Clean Up Messages)
+  …later jobs appear here only once they ship (Live Photos, Screenshots, Similar Photos)
+  ── Your Storage ──
+  Photos                    (today's Photos tab: breakdowns, largest items)
+  Messages                  (today's Messages tab: conversations table)
+  ── 
+  History                   (what was shrunk/removed, saved so far, undo where possible)
+
+Settings window (⌘,)        iCloud figures, default video quality, export, test-set info
+```
+
+- **Home** answers three questions in this order: how full is my iCloud (one bar), how much can I free (one big number), and what should I do (2–4 large rows, each with one button that opens a job). Unshipped levers are hidden: no "Planned for M6".
+- **Jobs** ("Free Up Space") are what the mom-level user ever needs.
+- **Your Storage** holds the analytics for the curious and the author. Same data as today, restyled.
+- **History** gathers the scattered "Saved so far", "Shrunk" sections and results banners into one place.
+- Typing in Apple's figures moves to a small **"Check iCloud" sheet**. Home prompts for it once ("Add your iCloud numbers"), and the Messages job prompts for it every few days. Settings shows the history.
+
+## 4. Design language
+
+**Native first.** Use macOS's own building blocks (sidebar `List`, `Table`, grouped `Form`, `.inspector`, toolbar, sheets, `confirmationDialog`, system materials) instead of custom cards. System Settings already looks like this to a 70-year-old Mac user, so it feels familiar.
+
+| | Rule |
+|---|---|
+| Focal point | One hero element per screen (a number, a grid or a player). Everything else is visually quieter. |
+| Type | Body text at `.body` or larger. `.caption` only for table metadata, never for something you have to read. One title per screen (`.largeTitle`), section headers in `.headline`. |
+| Colour | System accent for actions. Green means only "space freed", orange/red only "will delete". No gradients. |
+| Pictures over filenames | Every list of media shows thumbnails, with the date as the label. Filenames go in the inspector. |
+| Buttons | One prominent primary button per screen, bottom-right, with a verb and a number: "Shrink 12 Videos". Secondary actions go in the toolbar or menus. |
+| Copy | Labels, not sentences. No subtitle under titles, no hint next to controls. Explanations live in a "?" popover or in the confirmation dialog, where they matter. Plain words: "smaller", "already in Photos", "free". |
+| Numbers | One rounding rule (e.g. "184 GB", "1.8 GB", "620 MB"). No `~`. Use "about" once in the hero sentence only when it's an estimate. |
+| Motion | Only to explain: the hero number counts as space is freed, rows animate out when they're done, and progress shows on the item itself. |
+| Density | Generous spacing on Home and job screens. Tables in Your Storage can stay dense (power view). |
+
+## 5. One pattern for every job
+Every "Free Up Space" screen uses the same `JobScreen` scaffold, so learning one teaches all of them:
+
+1. **Header:** the title and one sentence with the number: "Free about 184 GB by making 1,406 videos smaller."
+2. **Review:** a thumbnail grid of the items. Safe items come pre-selected; the safety rules still decide what is never pre-checked. Grouping and sorting sit in the toolbar. Space opens Quick Look-style preview, and the inspector (⌘⌥I) shows technical details.
+3. **Do it:** one primary button at the bottom-right. Then a progress state on the same screen, with pause/resume.
+4. **Confirm:** the real explanation sits in the dialog right before anything destructive, followed by Apple's own dialog (unchanged safety flow).
+5. **Done:** a "Freed X GB" state with the hero number, and a link to History.
+
+The Messages job keeps its "steps" because the user has to act in System Settings or Messages. Those steps become a short numbered checklist inside the same scaffold, not three cards with paragraphs. The scaffold has to work for both deletion routes still under test (System Settings list vs inside Messages).
+
+## 6. Power features (one click deeper)
+- **Inspector** on every job and storage screen: resolution, codec, bitrate, quality preset, match method, file paths, journal state.
+- **Tables** in Your Storage with sortable, hideable columns (today's conversation table, kept and cleaned up).
+- **Keyboard:** ⌘1–⌘5 for sidebar items, Space for preview, ⌘A select all, ⌘F search/filter, ⌘R rescan, ⌘E export, ⌘, Settings.
+- **Menus:** a real menu bar (File → Export Audit…, View → Show Inspector / Sort / Filter, Window), so features aren't hidden behind toolbar icons.
+- **Settings:** default video quality, iCloud figures and their history, test-set guard status (dev builds), reset.
+- Compare/Preview sheets (videos side by side, Messages vs Photos match) stay. They get the new styling and a consistent toolbar.
+
+## 7. Phases
+
+| # | Phase | Delivers | Done when |
+|---|---|---|---|
+| 0 | **Mockups & sign-off** | Clickable HTML mockups of Home, one job screen (Make Videos Smaller), Photos storage view, Check iCloud sheet | Author approves IA (§3), the look (§4) and the job pattern (§5) |
+| 1 | **Foundations** | `DesignSystem.swift` (spacing, type, colours, number formatting), components: `HeroNumber`, `StorageBar`, `MediaGrid` (thumbnails, selection, Quick Look), `JobScreen` scaffold, `PrimaryActionBar`, `DoneState`. Delete `Card`/`StatTile`/`SizeBarRow` once unused. Copy guide (short) in this doc | Components previewed in Xcode previews / a spike screen |
+| 2 | **Navigation & Home** | New sidebar, Home, Settings window, Check iCloud sheet, menus and shortcuts | Home shows real numbers; old Overview removed |
+| 3 | **Make Videos Smaller** | Shrink Videos rebuilt on `JobScreen` (largest, most complex screen, so it proves the pattern) | Same capabilities as today (presets, per-video quality, preview, compare, pause/resume, review → remove, undo) checked in the app on test copies |
+| 4 | **Messages Already in Photos** | Clean Up Messages on `JobScreen` with thumbnails instead of filenames | Checked in the app; nothing writes to Messages (read-only rule unchanged) |
+| 5 | **Your Storage & History** | Photos and Messages views restyled (charts, tables, inspector); History screen from the journal and savings files | All of today's numbers are still reachable |
+| 6 | **Onboarding, states, accessibility** | Onboarding (3 screens, one permission each), empty/loading/error/permission states, VoiceOver labels, contrast check, keyboard pass | VoiceOver can complete one job end-to-end |
+| 7 | **The mom test** | 3 tasks without help: "How full is iCloud?", "Make your videos smaller", "Remove Messages videos you already have in Photos". Watch, note where she hesitates, fix | She completes all 3 without asking |
+
+Phases 3 and 4 are independent once 1–2 are done.
+
+## 8. Out of scope / unchanged
+- Safety flow: our confirmation followed by Apple's, the journal, `TestSetGuard`, Messages read-only. Visuals change, guarantees don't.
+- ReclaimCore logic. The overhaul is limited to `Sources/Reclaim/`, apart from small view-model additions (e.g. History needs a journal query).
+- Features that haven't shipped (M4–M8) get no UI until they ship. The scaffold is designed so they can drop in.
+
+## 9. Open questions for the author
+1. Branching: start `ui-overhaul` from `m2-messages` (Clean Up Messages lives there), or close/merge M2 into `main` first?
+2. Phase 0 mockups: HTML (fast to iterate, clickable) or straight to SwiftUI previews?
+3. Is "Home + Free Up Space + Your Storage + History" the right sidebar, or should the simple jobs live only on Home (no sidebar for them)?
+4. Name and tone: plain ("Make Videos Smaller") vs short ("Shrink Videos")?

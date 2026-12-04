@@ -8,7 +8,9 @@ struct ReclaimApp: App {
     var body: some Scene {
         WindowGroup("Reclaim") {
             Group {
-                if CommandLine.arguments.contains("--spike") {
+                if CommandLine.arguments.contains("--gallery") {
+                    ComponentGallery()
+                } else if CommandLine.arguments.contains("--spike") {
                     SpikeView()
                 } else {
                     RootView()
