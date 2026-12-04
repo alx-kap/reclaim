@@ -26,6 +26,9 @@ public struct Lever: Sendable, Hashable, Identifiable {
     /// Items left out and why, e.g. ["edited": (12, 3 GB)].
     public var excluded: [String: Excluded]
 
+    /// Only possible with Messages' own "Keep messages" setting, which deletes texts too.
+    public var deletesTexts: Bool { id == .messagesOldAttachments }
+
     public struct Excluded: Sendable, Hashable {
         public var count: Int
         public var bytes: Int64

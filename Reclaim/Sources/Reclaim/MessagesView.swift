@@ -79,28 +79,39 @@ func kindName(_ k: AttachmentRecord.Kind) -> String { k.displayName }
 struct KeepMessagesCard: View {
     @Environment(AuditModel.self) private var model
     @State private var period: KeepMessages.Period = .oneYear
+    @State private var expanded = false
 
     var body: some View {
+        DisclosureGroup(isExpanded: $expanded) {
+            details.padding(.top, 10)
+        } label: {
+            Text("Keep Messages").font(.headline)
+                .contentShape(Rectangle())
+                .onTapGesture { withAnimation { expanded.toggle() } }
+        }
+        .padding(16)
+        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private var details: some View {
         let e = KeepMessages.estimate(period, attachments: model.messages?.attachments ?? [],
                                       messageDayCounts: model.messages?.messageDayCounts ?? [:],
                                       inPhotos: Set(model.photoMatches.keys))
         let hasDays = !(model.messages?.messageDayCounts.isEmpty ?? true)
-        Card(title: "Keep Messages") {
-            VStack(alignment: .leading, spacing: 10) {
-                Picker("Keep messages for", selection: $period) {
-                    ForEach(KeepMessages.Period.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .frame(maxWidth: 260)
-                HStack(spacing: 12) {
-                    StatTile(label: "Would remove", value: bytes(e.bytes), detail: "\(e.attachments.formatted()) attachments")
-                    StatTile(label: "Messages", value: hasDays ? e.messages.formatted() : "—", detail: "texts included")
-                    StatTile(label: "Already in Photos", value: bytes(e.bytesInPhotos), detail: "of what it removes")
-                }
-                Label("Set in Messages → Settings → General → Keep messages. It deletes texts too, on all your devices, and can't be undone.",
-                      systemImage: "exclamationmark.triangle")
-                    .font(.callout).foregroundStyle(.orange)
+        return VStack(alignment: .leading, spacing: 10) {
+            Picker("Keep messages for", selection: $period) {
+                ForEach(KeepMessages.Period.allCases) { Text($0.title).tag($0) }
             }
+            .pickerStyle(.segmented)
+            .frame(maxWidth: 260)
+            HStack(spacing: 12) {
+                StatTile(label: "Would remove", value: bytes(e.bytes), detail: "\(e.attachments.formatted()) attachments")
+                StatTile(label: "Messages", value: hasDays ? e.messages.formatted() : "—", detail: "texts included")
+                StatTile(label: "Already in Photos", value: bytes(e.bytesInPhotos), detail: "of what it removes")
+            }
+            Label("Set in Messages → Settings → General → Keep messages. It deletes texts too, on all your devices, and can't be undone.",
+                  systemImage: "exclamationmark.triangle")
+                .font(.callout).foregroundStyle(.orange)
         }
     }
 }
