@@ -295,6 +295,8 @@ struct StatusBadge: View {
                     .symbolEffect(.bounce, value: saved)
             case .removing:
                 HStack(spacing: 6) { Text("Removing original").foregroundStyle(.secondary); ProgressView().controlSize(.small) }
+            case .undoing:
+                HStack(spacing: 6) { Text("Undoing").foregroundStyle(.secondary); ProgressView().controlSize(.small) }
             case .done(let saved):
                 Label("Saved \(bytes(saved))", systemImage: "checkmark.seal.fill").foregroundStyle(.green)
             case .skipped(let why):

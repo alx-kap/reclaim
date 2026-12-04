@@ -239,7 +239,10 @@ public final class ReplaceEngine: @unchecked Sendable {
             case .deleteRequested:
                 try resolveDelete(start); return
 
-            case .assetVerified, .done, .failed, .skipped:
+            case .reverting:
+                try resolveUndo(start); return
+
+            case .assetVerified, .done, .failed, .skipped, .reverted:
                 return
             }
         }
@@ -388,6 +391,38 @@ public final class ReplaceEngine: @unchecked Sendable {
         crashIfRequested(.afterDelete)
         for item in confirmed { try resolveDelete(item) }
         return try journal.items(batch: batch).filter { item in confirmed.contains { $0.id == item.id } && item.state == .done }.count
+    }
+
+    // MARK: Undo
+
+    /// Undo for an item whose replacement exists but whose original hasn't been removed:
+    /// deletes the *new* item (system confirmation; Recently Deleted) and keeps the original.
+    /// Journaled first; if the user cancels, the item stays `assetVerified`.
+    public func undo(itemID: Int64) async throws {
+        guard let item = try journal.items().first(where: { $0.id == itemID }) else { return }
+        if item.state == .reverting { try resolveUndo(item); return }
+        guard item.state == .assetVerified, let newID = item.newID else { return }
+        try TestSetGuard.check([newID], registry: registry)
+        guard Self.fetch(item.sourceID) != nil else {
+            throw EngineError.assetCheck("the original is gone; undo would leave no copy")
+        }
+        try journal.update(item.id, to: .reverting)
+        let assets = PHAsset.fetchAssets(withLocalIdentifiers: [newID], options: nil)
+        do {
+            try await PHPhotoLibrary.shared().performChanges { PHAssetChangeRequest.deleteAssets(assets) }
+        } catch {
+            try journal.update(item.id, to: .assetVerified, note: "undo not done: \(error.localizedDescription)")
+            throw error
+        }
+        try resolveUndo(item)
+    }
+
+    func resolveUndo(_ item: ReplaceJournal.Item) throws {
+        if let newID = item.newID, Self.fetch(newID) != nil {
+            try journal.update(item.id, to: .assetVerified, note: "new copy still present; undo can be retried")
+        } else {
+            try journal.update(item.id, to: .reverted, note: "new copy moved to Recently Deleted; original kept")
+        }
     }
 
     func resolveDelete(_ item: ReplaceJournal.Item) throws {

@@ -117,3 +117,32 @@ public enum ReencodePreview {
     /// Frees the preview cache.
     public static func clear() { try? FileManager.default.removeItem(at: root) }
 }
+
+/// Plays videos straight from Photos (streaming from iCloud if needed). Read-only.
+public enum PhotosVideo {
+    public enum LoadError: Error { case notFound, unavailable }
+
+    /// The video's original (not an edited render), as an AVAsset.
+    public static func asset(_ id: String) async throws -> AVAsset {
+        let opts = PHFetchOptions(); opts.includeHiddenAssets = true
+        guard let a = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: opts).firstObject else { throw LoadError.notFound }
+        let options = PHVideoRequestOptions()
+        options.isNetworkAccessAllowed = true
+        options.deliveryMode = .highQualityFormat
+        options.version = .original
+        return try await withCheckedThrowingContinuation { c in
+            PHImageManager.default().requestAVAsset(forVideo: a, options: options) { asset, _, info in
+                if let asset { c.resume(returning: UncheckedAsset(asset).value) }
+                else if let e = info?[PHImageErrorKey] as? Error { c.resume(throwing: e) }
+                else { c.resume(throwing: LoadError.unavailable) }
+            }
+        }
+    }
+
+    final class UncheckedAsset: @unchecked Sendable { let value: AVAsset; init(_ v: AVAsset) { value = v } }
+}
+
+extension ReplaceJournal {
+    /// The latest journal item for an original.
+    public func latest(forSource id: String) throws -> Item? { try items().last { $0.sourceID == id } }
+}

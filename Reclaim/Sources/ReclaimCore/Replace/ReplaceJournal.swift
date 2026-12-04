@@ -17,8 +17,12 @@ public final class ReplaceJournal: @unchecked Sendable {
         /// Written just before the originals are deleted; resolved on resume by checking they are gone.
         case deleteRequested
         case done, failed, skipped
+        /// Undo: written just before the new item is deleted; resolved by checking it is gone.
+        case reverting
+        /// Undone: the new item was deleted, the original kept.
+        case reverted
 
-        public var isFinal: Bool { self == .done || self == .failed || self == .skipped }
+        public var isFinal: Bool { self == .done || self == .failed || self == .skipped || self == .reverted }
     }
 
     /// What the original looked like when planned: what the replacement must match.

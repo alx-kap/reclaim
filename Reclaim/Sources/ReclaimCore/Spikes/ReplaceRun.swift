@@ -17,7 +17,7 @@ public enum ReplaceRun {
                 r.add("Resuming batch \(batch)")
                 await engine.run(batch: batch, progress: textProgress(status))
             }
-            let journaled = Set(try journal.items().filter { $0.state != .failed }.map(\.sourceID))
+            let journaled = Set(try journal.items().filter { $0.state != .failed && $0.state != .reverted }.map(\.sourceID))
             let candidates = try engine.registry.load()
                 .filter { !$0.note.hasPrefix("replacement") && !journaled.contains($0.localIdentifier) }
                 .map(\.localIdentifier)

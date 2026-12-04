@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import Observation
 import ReclaimCore
@@ -12,12 +13,13 @@ final class VideosModel {
         case working(ReplaceEngine.Progress.Phase, Double?)
         case ready(saved: Int64)            // replacement made and checked; original still there
         case removing
+        case undoing
         case done(saved: Int64)             // original moved to Recently Deleted
         case skipped(String)
         case failed(String)
 
         var isActive: Bool {
-            switch self { case .waiting, .working, .removing: true; default: false }
+            switch self { case .waiting, .working, .removing, .undoing: true; default: false }
         }
         var isIdle: Bool { if case .idle = self { true } else { false } }
         /// Can be (re)started: never tried, or the last attempt failed.
@@ -140,6 +142,10 @@ final class VideosModel {
                 newStatus[item.sourceID] = .skipped(item.note ?? "Skipped")
             case .failed:
                 newStatus[item.sourceID] = .failed(item.note ?? "Failed")
+            case .reverting:
+                newStatus[item.sourceID] = .undoing
+            case .reverted:
+                newStatus[item.sourceID] = nil     // original kept, can be shrunk again
             }
         }
         // Keep live progress for items being worked on right now.
@@ -215,6 +221,44 @@ final class VideosModel {
                 lastError = error.localizedDescription
             }
             isRemoving = false
+            refresh()
+        }
+    }
+
+    // MARK: Check and undo a ready video
+
+    enum FullCompareState {
+        case loading
+        case ready(original: AVAsset, new: AVAsset, newBytes: Int64)
+        case failed(String)
+    }
+    private(set) var fullCompare: [String: FullCompareState] = [:]
+
+    /// Loads the original and its new copy from Photos for a full-length comparison.
+    func loadFullCompare(_ id: String) {
+        guard let journal, let item = try? journal.latest(forSource: id), let newID = item.newID else { return }
+        fullCompare[id] = .loading
+        Task {
+            do {
+                async let a = PhotosVideo.asset(id)
+                async let b = PhotosVideo.asset(newID)
+                let (original, new) = try await (a, b)
+                fullCompare[id] = .ready(original: original, new: new, newBytes: item.outputBytes ?? 0)
+            } catch {
+                fullCompare[id] = .failed(error.localizedDescription)
+            }
+        }
+    }
+
+    func closeFullCompare(_ id: String) { fullCompare[id] = nil }
+
+    /// Deletes the new copy and keeps the original (Photos asks to confirm).
+    func undo(_ id: String) {
+        guard let journal, let item = try? journal.latest(forSource: id) else { return }
+        status[id] = .undoing
+        Task {
+            do { try await ReplaceEngine(journal: journal).undo(itemID: item.id) }
+            catch { lastError = error.localizedDescription }
             refresh()
         }
     }
