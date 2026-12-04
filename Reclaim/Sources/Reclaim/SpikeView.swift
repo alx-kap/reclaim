@@ -22,7 +22,9 @@ struct SpikeView: View {
             }
         }
         .padding()
-        .task { await run() }
+        // Not `.task`: a scan read from a cancelled task ends silently, and one spike run came back
+        // empty that way. Long work is owned by a Task outside the view's lifecycle.
+        .onAppear { Task { await run() } }
     }
 
     private func run() async {
@@ -30,6 +32,14 @@ struct SpikeView: View {
         r.add("# Reclaim spike report \(Date().formatted(.iso8601))")
         r.add("macOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
         let skipPhotos = CommandLine.arguments.contains("--no-photos")
+        if CommandLine.arguments.contains("--scan-photos") {
+            status = "Running PhotoScanner…"
+            _ = await PhotoScanner.requestAccess()
+            await PhotoScannerCheck.run(into: r)
+            report = r.text
+            save(r)
+            return
+        }
 
         status = "Requesting Photos access…"
         if !skipPhotos { _ = await PhotosProbe.requestAccess() }
@@ -58,7 +68,10 @@ struct SpikeView: View {
             }.value
         }
         report = r.text
+        save(r)
+    }
 
+    private func save(_ r: SpikeReport) {
         let dir = ReclaimPaths.caches.appending(path: "spikes")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let file = dir.appending(path: "report-\(Int(Date().timeIntervalSince1970)).txt")

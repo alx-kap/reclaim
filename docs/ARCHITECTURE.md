@@ -17,6 +17,7 @@ Reclaim/Sources/
   Reclaim/                SwiftUI app: App, Onboarding, Overview, PhotosView, MessagesView, ...
 ```
 Concurrency: scanners and encoders are actors or `Sendable` services running off the main actor; they publish progress via `AsyncStream`. View models are `@MainActor @Observable`. All long work is cancellable.
+- A stream read from a cancelled task just ends: `for try await` returns no error. Scanners therefore end with an explicit `.finished` event, and a consumer that never saw it must treat the scan as cancelled, not as "library empty". View models own scan tasks; don't tie a scan to a view's `.task` (one spike run came back empty that way, 2026-12-03).
 
 Persistent data lives in `~/Library/Application Support/Reclaim/` (`index.sqlite`, `journal.sqlite`). Temp media goes in `~/Library/Caches/Reclaim/work/` and is deleted per batch. Nothing goes in the repo or iCloud Drive.
 
@@ -143,6 +144,12 @@ _(macOS 27.2.1, Xcode 27.0, Swift 6.4 — add findings with dates)_
 - Split: video 356.5 GB (2,549 items; the `.video` resource alone is 344.7 GB, 93% of it iCloud-only), images 77.6 GB. Live Photo paired videos 35.6 GB. Edited items 2,948.
 - Subtypes: Live 10,434 (57.7 GB incl. stills), Cinematic 63 (6.7 GB), slo-mo 41 (2.0 GB), screen recordings 18 (1.6 GB), screenshots 343 (1.0 GB), spatial 2. Only 8 burst frames and no RAW to speak of (4 `alternatePhoto`), so M4 bursts and M6 RAW are small levers here.
 - Unknown resource types seen: raw values 16 (2,025, tiny) and 110 (6, tiny). Ignore them in totals except bytes.
+
+**PhotoScanner (M1 task 1, 2026-12-03)**
+- Real scan matches S1 exactly: 21,178 records, 434.13 GB known, 2,703 resources with unknown size. Full scan ~30 s.
+- User-album map: 52 regular albums (folders included) walked in 0.1 s; 2,113 assets in ≥ 1 album, 208 in ≥ 2. Assets protected from auto-selection (favorite/hidden/edited/in an album): 5,026.
+- Cancellation: breaking out after the first batch stops the scan within ~0.8 s.
+- Resource kinds 16 and 110 are undocumented; kept as `.other(raw)`.
 
 **S2 — chat.db (2026-12-03)**
 - All expected columns exist on macOS 27.2 (attachment has 27 columns, message 103). Snapshot copy of chat.db (705 MB) + WAL + SHM is near-instant; a read-only open of the copy sees un-checkpointed WAL rows (unit-tested).

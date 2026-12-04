@@ -6,7 +6,7 @@ _Created 2026-12-03 from the planning conversation and competitor research (`doc
 - [x] **M0 — Project scaffold** (2026-12-03): Swift package (`ReclaimCore` + `Reclaim` app + tests), `build.sh`, Info.plist, docs.
 - [ ] **M1 — Read-only storage audit** ← **in progress** (branch `m1-audit`)
   - [x] Spikes S1–S4 (2026-12-03) — findings in ARCHITECTURE.md → Verified. Photos 430.7 GB measured (Apple ≈400); Messages 148 GB in `total_bytes` + 34 GB Live Photo videos the DB doesn't count vs Apple's 217 GB (gap open). Video dominates both: 357 GB in Photos, 94 GB in Messages.
-  - [ ] 1 PhotoScanner · [ ] 2 MessagesScanner · [ ] 3 IndexStore · [ ] 4 SavingsEstimator · [ ] 5 UI · [ ] 6 Export
+  - [x] 1 PhotoScanner (2026-12-03: `AssetRecord`/`ResourceRecord` model, batched `AsyncThrowingStream` scan with progress, cancellation and a user-album map; verified on the real library) · [ ] 2 MessagesScanner · [ ] 3 IndexStore · [ ] 4 SavingsEstimator · [ ] 5 UI · [ ] 6 Export
 - [ ] M2 — Messages toolkit
 - [ ] M3 — Replace engine + video re-encoder
 - [ ] M4 — Best shot: bursts & similar photos
@@ -22,6 +22,7 @@ M2 and M3 may swap: whichever the M1 audit shows will free more space goes first
 _Append one line per work session: date, what was done, what's next, open questions._
 - 2026-12-03 — Planning, competitor research, scaffold. Next: M1 spikes S1–S4.
 - 2026-12-03 — M1 spikes S1–S4 done on the real library (read-only). App bundle moved to ~/Library/Caches/Reclaim/build (codesign vs iCloud). "Reclaim Dev" signing works; FDA persists. Next: M1 task 1 PhotoScanner. Open: the ~25–35 GB Messages gap vs Apple's 217 GB.
+- 2026-12-03 — M1 task 1 PhotoScanner done and checked against S1 on the real library (`--spike --scan-photos`). Next: task 2 MessagesScanner (measure Live Photo `.mov` siblings on disk; attribute sent attachments via chat participants).
 
 ---
 
