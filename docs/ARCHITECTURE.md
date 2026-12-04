@@ -213,6 +213,8 @@ _(macOS 27.2.1, Xcode 27.0, Swift 6.4 — add findings with dates)_
 - Two players started with plain `play()` drifted apart in the 10-second preview (the 4K original takes longer to start decoding than the small sample). They now `preroll(atRate:)` both and start together with `setRate(_:time:atHostTime:)` on a shared host-clock time.
 - Journal states added: `reverting` / `reverted` (Undo). Stored as text, so no schema change.
 
+**Trial run on real videos (2026-12-04, "Reclaim Trial" album, 10 videos chosen by the author, Balanced, from the app):** all 10 reached `assetVerified` (date exact, location 0.0 m or none, favorite, 1–2 albums, duration, size, stored bytes). 1,955 MB → 952 MB: **1,003 MB saved vs 1,116 MB estimated (−10.1%, inside the 15% target)**. Per video the ratio ranged from 0.17 to 0.89, so the class-mean estimate is only good in aggregate. Quality (960 px, 4 frames): PSNR min 40.3–46.3 dB, SSIM min ≥ 0.965. One 1080p clip (155 s) only went to 0.89, just under the 0.9 refusal line: a higher "worth it" bar (e.g. ≥ 25% saved) may be worth adding.
+
 **App UI (M1 task 5, 2026-12-03)**
 - SwiftUI `.inspector` next to a `Table` inside `NavigationSplitView` → `VSplitView` was squeezed to a sliver even with `inspectorColumnWidth`; the app uses its own fixed-width `DetailColumn` instead.
 - `PHImageManager` thumbnails (high quality, network allowed, 240 px) for the 200 largest items load quickly; QuickLook thumbnails work for Messages attachments on disk (with FDA).
