@@ -62,3 +62,5 @@ After deleting: items stay in Messages' **Recently Deleted for up to 30 days** a
 **Conclusion:** no robust way exists for an app to delete, or reliably select, Messages attachments on macOS. Reclaim should identify and explain, and leave deletion as a clear manual step in Apple's own UI.
 
 **Built instead (2026-12-04):** Clean Up Messages shows a list that mirrors the Settings list (same order, names and sizes) and marks each row Safe or Keep; the user deletes there. The Settings list's "Last Accessed" column can't be mirrored: reading files to compare them updates their access date.
+
+**First real use (2026-12-04, author):** 47 attachments (18.37 GB) deleted from System Settings' Messages list. On this Mac their chat.db rows and files are gone; Reclaim's list dropped them and "freed" went up. **They don't appear in Messages → Recently Deleted on the Mac or the iPhone.** Open: did the deletion sync to iCloud/iPhone (checking one known video on the iPhone)?
