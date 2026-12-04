@@ -1,4 +1,5 @@
 import AppKit
+import Charts
 import Observation
 import SwiftUI
 import ReclaimCore
@@ -80,16 +81,11 @@ struct MessagesCleanupView: View {
                         }
                         .buttonStyle(.borderedProminent)
                     }
-                    StepCard(number: 2, title: "Delete the rows marked Safe", detail: "Same order as below. ⌘-click to select several, then Delete…") {
+                    StepCard(number: 2, title: "Delete the rows marked Safe",
+                             detail: "Same order as below. ⌘-click to select several, then Delete…. This deletes them from iCloud and all your devices, for good.") {
                         EmptyView()
                     }
-                    StepCard(number: 3, title: "Empty Recently Deleted", detail: "In Messages: View → Recently Deleted. Otherwise the space comes back after 30 days.") {
-                        Button("Open Messages") {
-                            if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.MobileSMS") {
-                                NSWorkspace.shared.openApplication(at: app, configuration: .init())
-                            }
-                        }
-                    }
+                    ICloudTrackingCard()
                 }
             }
             .padding(24)
@@ -177,7 +173,63 @@ private struct StatusPill: View {
     }
 }
 
-/// Space freed since the starting point, live.
+/// Step 3: Apple's figure over time — the only reliable measure of iCloud space freed.
+private struct ICloudTrackingCard: View {
+    @Environment(AuditModel.self) private var model
+    @State private var entry: Double?
+
+    var body: some View {
+        let r = model.icloudReadings
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text("3").font(.callout.bold()).frame(width: 22, height: 22)
+                    .background(Circle().fill(Color.accentColor.opacity(0.2)))
+                Text("Check iCloud").font(.headline)
+                Spacer()
+                if let drop = r.dropBytes {
+                    Text(drop >= 0 ? "−\(bytes(drop))" : "+\(bytes(-drop))").font(.headline).monospacedDigit()
+                        .foregroundStyle(drop > 0 ? .green : .secondary)
+                }
+            }
+            if r.readings.count > 1 {
+                Chart(r.readings) { p in
+                    LineMark(x: .value("Date", p.date), y: .value("GB", p.gb))
+                    PointMark(x: .value("Date", p.date), y: .value("GB", p.gb))
+                }
+                .chartYScale(domain: .automatic(includesZero: false))
+                .chartXAxis(.hidden)
+                .frame(height: 34)
+            } else {
+                Text("Every few days, enter Messages from System Settings → Apple Account → iCloud.")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 6) {
+                TextField("GB", value: $entry, format: .number)
+                    .textFieldStyle(.roundedBorder).frame(width: 70)
+                    .onSubmit(add)
+                Text("GB").foregroundStyle(.secondary)
+                Button("Add", action: add).disabled(entry == nil)
+                Spacer()
+                if let last = r.latest {
+                    Text("\(last.gb.formatted()) GB · \(last.date.formatted(date: .abbreviated, time: .omitted))")
+                        .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                }
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, minHeight: 112, maxHeight: 112, alignment: .topLeading)
+        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 10))
+        .help("iCloud can take days to weeks to show deletions.")
+    }
+
+    private func add() {
+        guard let gb = entry, gb > 0 else { return }
+        model.addICloudReading(gb)
+        entry = nil
+    }
+}
+
+/// Bytes deleted from Messages since the starting point, live (this Mac's view).
 private struct FreedBadge: View {
     @Environment(AuditModel.self) private var model
     let gone: Set<String>
@@ -189,7 +241,7 @@ private struct FreedBadge: View {
         VStack(alignment: .trailing, spacing: 2) {
             Text(bytes(freed)).font(.title2.bold()).monospacedDigit()
                 .contentTransition(.numericText()).animation(.smooth, value: freed)
-            Text("freed since \(model.savingsBaseline?.takenAt.formatted(date: .abbreviated, time: .omitted) ?? "today")")
+            Text("deleted since \(model.savingsBaseline?.takenAt.formatted(date: .abbreviated, time: .omitted) ?? "today")")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .contextMenu { Button("Start Counting From Now") { model.setBaselineNow() } }

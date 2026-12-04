@@ -61,6 +61,14 @@ final class AuditModel {
     var triage: [Int64: ConversationTriage] = [:]
     /// Attachment guids in the latest scan (Clean Up Messages starts from these).
     var presentAttachmentGUIDs: Set<String> = []
+    /// Apple's Messages-in-iCloud figure, typed in over time (M2).
+    var icloudReadings = ICloudReadings.load() { didSet { try? icloudReadings.save() } }
+
+    func addICloudReading(_ gb: Double) {
+        icloudReadings.add(gb)
+        appleFigures.messagesGB = gb
+    }
+
     /// "Before" point for verifying savings (M2 task 7).
     var savingsBaseline: SavingsBaseline? = SavingsBaseline.load() { didSet { try? savingsBaseline?.save() } }
     private var matchTask: Task<Void, Never>?
