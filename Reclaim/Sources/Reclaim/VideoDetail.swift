@@ -10,6 +10,11 @@ struct VideoDetail: View {
     @State private var comparing = false
     @State private var confirmUndo = false
 
+    private var playbackAsset: AVAsset? {
+        if case .ready(let a, _, _) = model.playback[video.id] { return a }
+        return nil
+    }
+
     private var fullReady: (AVAsset, AVAsset, Int64)? {
         if case .ready(let o, let n, let b) = model.fullCompare[video.id] { return (o, n, b) }
         return nil
@@ -35,6 +40,23 @@ struct VideoDetail: View {
                     Text("Reclaim leaves these videos as they are.").font(.callout).foregroundStyle(.secondary)
                 } else if let saved = model.shrunk[video.id] {
                     Label("Shrunk by Reclaim, \(bytes(saved)) saved", systemImage: "checkmark.seal.fill").foregroundStyle(.green)
+                    HStack {
+                        Button {
+                            model.loadPlayback(video.id)
+                        } label: {
+                            if case .loading = model.playback[video.id] {
+                                HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Loading…") }
+                            } else {
+                                Label("Play", systemImage: "play.fill")
+                            }
+                        }
+                        .disabled({ if case .loading = model.playback[video.id] { true } else { false } }())
+                    }
+                    if case .failed(let e) = model.playback[video.id] {
+                        Label("Couldn't load: \(e)", systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
+                    }
+                    Text("The original is in Photos → Recently Deleted for 30 days after you removed it, so it can't be shown next to this one.")
+                        .font(.caption).foregroundStyle(.secondary)
                     StepList(current: .done(saved: saved))
                 } else {
                     if case .ready = status { readyActions }
@@ -63,6 +85,12 @@ struct VideoDetail: View {
                 CompareSheet(title: "Original and new copy", leftTitle: "Original · \(bytes(video.bytes))",
                              rightTitle: "New copy · \(bytes(newBytes))", left: original, right: new,
                              footnote: "Both played from your library. Nothing is removed until you choose Remove Originals.")
+            }
+        }
+        .sheet(isPresented: Binding(get: { playbackAsset != nil }, set: { if !$0 { model.closePlayback(video.id) } })) {
+            if let asset = playbackAsset {
+                PlayerSheet(title: video.creationDate?.formatted(date: .long, time: .shortened) ?? video.filename,
+                            subtitle: "Shrunk copy · \(bytes(video.bytes))", asset: asset)
             }
         }
         .confirmationDialog("Undo this video?", isPresented: $confirmUndo) {
@@ -366,6 +394,97 @@ struct CompareSheet: View {
                 pan = CGSize(width: dragStart.width + v.translation.width, height: dragStart.height + v.translation.height)
             }.onEnded { _ in dragStart = pan })
         }
+    }
+}
+
+/// One video from the library, full length, with the same controls as the comparison.
+struct PlayerSheet: View {
+    let title: String
+    let subtitle: String
+    let asset: AVAsset
+    @Environment(\.dismiss) private var dismiss
+    @State private var player = AVPlayer()
+    @State private var position: Double = 0
+    @State private var duration: Double = 0
+    @State private var isPlaying = false
+    @State private var zoom: Double = 1
+    @State private var pan: CGSize = .zero
+    @State private var dragStart: CGSize = .zero
+    @State private var timeObserver: Any?
+    @State private var endObserver: NSObjectProtocol?
+
+    var body: some View {
+        VStack(spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title).font(.title3.bold())
+                Text(subtitle).foregroundStyle(.secondary)
+                Spacer()
+                Picker("Zoom", selection: $zoom) {
+                    Text("Fit").tag(1.0); Text("2×").tag(2.0); Text("4×").tag(4.0)
+                }
+                .pickerStyle(.segmented).frame(width: 160)
+                .onChange(of: zoom) { pan = .zero; dragStart = .zero }
+            }
+            GeometryReader { geo in
+                PlayerView(player: player)
+                    .frame(width: geo.size.width * zoom, height: geo.size.height * zoom)
+                    .offset(x: pan.width - geo.size.width * (zoom - 1) / 2,
+                            y: pan.height - geo.size.height * (zoom - 1) / 2)
+            }
+            .clipped()
+            .contentShape(Rectangle())
+            .gesture(DragGesture().onChanged { v in
+                guard zoom > 1 else { return }
+                pan = CGSize(width: dragStart.width + v.translation.width, height: dragStart.height + v.translation.height)
+            }.onEnded { _ in dragStart = pan })
+            HStack(spacing: 10) {
+                Button { toggle() } label: {
+                    Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                        .contentTransition(.symbolEffect(.replace)).frame(width: 16)
+                }
+                .keyboardShortcut(.space, modifiers: [])
+                Button { player.pause(); isPlaying = false; player.currentItem?.step(byCount: -1) } label: { Image(systemName: "backward.frame.fill") }
+                    .keyboardShortcut(.leftArrow, modifiers: [])
+                Button { player.pause(); isPlaying = false; player.currentItem?.step(byCount: 1) } label: { Image(systemName: "forward.frame.fill") }
+                    .keyboardShortcut(.rightArrow, modifiers: [])
+                Slider(value: Binding(get: { position }, set: { s in
+                    position = s
+                    player.seek(to: CMTime(seconds: s, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+                }), in: 0...max(duration, 0.1))
+                Text("\(Reclaim.duration(position)) / \(Reclaim.duration(duration))")
+                    .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                    .frame(width: 90, alignment: .trailing)
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(16)
+        .frame(minWidth: 800, minHeight: 640)
+        .onAppear(perform: start)
+        .onDisappear(perform: stop)
+    }
+
+    private func toggle() {
+        if isPlaying { player.pause() } else { player.play() }
+        isPlaying.toggle()
+    }
+
+    private func start() {
+        let item = AVPlayerItem(asset: asset)
+        player.replaceCurrentItem(with: item)
+        Task { duration = (try? await asset.load(.duration).seconds) ?? 0 }
+        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.1, preferredTimescale: 600), queue: .main) { t in
+            position = t.seconds
+        }
+        endObserver = NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main) { _ in
+            player.seek(to: .zero); player.play()
+        }
+        player.play(); isPlaying = true
+    }
+
+    private func stop() {
+        player.pause()
+        if let timeObserver { player.removeTimeObserver(timeObserver) }
+        if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
     }
 }
 

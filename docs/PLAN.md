@@ -21,6 +21,8 @@ _Created 2026-12-03 from the planning conversation and competitor research (`doc
   - [x] Crash/resume test (2026-12-04): 5 crash points (`--crash-at`), every one resumed correctly, no duplicates, nothing lost
   - [x] UI, functional first pass (2026-12-04): "Shrink Videos" tab — candidate list (test album only) with sizes and measured/estimated "after", batch quality + per-video menu, Select All, Shrink/Pause/Resume, live per-row status and progress rings, detail column with an animated "What happens" step list, 10-second Preview Quality + synced side-by-side Compare sheet, "ready and checked" banner → Remove Originals (confirmation + Apple's dialog), Shrunk and Not-included sections. Checked in the app: 5 test videos shrunk from the UI, preview + compare work
   - [x] Full-length Compare and Undo for ready videos (2026-12-04): Compare plays the original and the new copy from Photos (`PHImageManager.requestAVAsset`) side by side with a shared scrubber, frame stepping and synced 2×/4× zoom; Undo deletes the new copy (journal `reverting` → `reverted`, guarded, Apple's confirmation) and keeps the original. Compare player now requests HDR (washed-out preview fixed, confirmed by the author)
+  - [x] Play button for Shrunk videos (2026-12-04): full-length player with scrubber, frame step, zoom (original is in Recently Deleted, which PhotoKit can't read)
+  - [ ] Guided undo for Shrunk videos (recover in Photos → Reclaim deletes the new copy); optional
   - [ ] UI polish pass (author wants a professional, native feel with explanatory motion; deferred)
 - [ ] M2 — Messages toolkit
 - [ ] M4 — Best shot: bursts & similar photos
