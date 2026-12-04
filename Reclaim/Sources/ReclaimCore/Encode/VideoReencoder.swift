@@ -5,8 +5,8 @@ import VideoToolbox
 /// Re-encodes a video file to HEVC at a target bitrate or constant quality (ARCHITECTURE.md → Video re-encoding).
 /// Works on files only; it never touches Photos. Keeps: frame rate, orientation (transform),
 /// color tags, 10-bit for HDR, audio as-is (passthrough), and container metadata (creation date,
-/// location, make/model). Drops: other tracks (timed metadata) and Dolby Vision metadata (the
-/// HLG base layer stays) — reported in `Result` so the replace engine can decide.
+/// location, make/model), timed metadata tracks with their associations, and Dolby Vision
+/// per-frame metadata. Anything not carried is reported in `Result` so the replace engine can decide.
 public enum VideoReencoder {
     public struct Settings: Sendable {
         /// How the hardware encoder spends bits.
@@ -67,6 +67,7 @@ public enum VideoReencoder {
         let tracks = try await asset.load(.tracks)
         guard let videoTrack = tracks.first(where: { $0.mediaType == .video }) else { throw VideoInfo.ProbeError.noVideoTrack }
         let audioTracks = tracks.filter { $0.mediaType == .audio }
+        let metadataTracks = tracks.filter { $0.mediaType == .metadata }
         let (natural, transform) = try await videoTrack.load(.naturalSize, .preferredTransform)
         let metadata = try await asset.load(.metadata)
 
@@ -93,6 +94,11 @@ public enum VideoReencoder {
                                            : (kVTProfileLevel_HEVC_Main_AutoLevel as String),
             AVVideoAllowFrameReorderingKey: true,
         ]
+        if info.hasDolbyVision {
+            // Carry the per-frame Dolby Vision metadata the decoder attaches to each frame.
+            compression[kVTCompressionPropertyKey_PreserveDynamicHDRMetadata as String] = true
+            compression[kVTCompressionPropertyKey_HDRMetadataInsertionMode as String] = kVTHDRMetadataInsertionMode_Auto as String
+        }
         switch settings.rateControl {
         case .averageBitrate(let b): compression[AVVideoAverageBitRateKey] = Int(b)
         case .constantQuality(let q): compression[AVVideoQualityKey] = max(0, min(1, q))
@@ -125,6 +131,28 @@ public enum VideoReencoder {
             guard reader.canAdd(out), writer.canAdd(inp) else { continue }
             reader.add(out)
             writer.add(inp)
+            pairs.append((out, inp))
+        }
+
+        // Timed metadata (orientation changes, detected faces, live-photo-info, scene illuminance,
+        // segments): passthrough, keeping the track associations to the video track.
+        var dropped = tracks.filter { $0 != videoTrack && $0.mediaType != .audio && $0.mediaType != .metadata }
+            .map(\.mediaType.rawValue)
+        for track in metadataTracks {
+            let hint = try await track.load(.formatDescriptions).first
+            let out = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
+            let inp = AVAssetWriterInput(mediaType: .metadata, outputSettings: nil, sourceFormatHint: hint)
+            inp.expectsMediaDataInRealTime = false
+            guard reader.canAdd(out), writer.canAdd(inp) else { dropped.append(track.mediaType.rawValue); continue }
+            reader.add(out)
+            writer.add(inp)
+            for type in try await track.load(.availableTrackAssociationTypes) {
+                let targets = try await track.loadAssociatedTracks(ofType: type)
+                if targets.contains(where: { $0.trackID == videoTrack.trackID }),
+                   inp.canAddTrackAssociation(withTrackOf: videoIn, type: type.rawValue) {
+                    inp.addTrackAssociation(withTrackOf: videoIn, type: type.rawValue)
+                }
+            }
             pairs.append((out, inp))
         }
 
@@ -161,9 +189,10 @@ public enum VideoReencoder {
         }
 
         let outBytes = (try FileManager.default.attributesOfItem(atPath: output.path)[.size] as? NSNumber)?.int64Value ?? 0
+        let outInfo = try? await VideoInfo.probe(output)
         let result = Result(output: output, inputBytes: info.fileBytes, outputBytes: outBytes,
-                            seconds: Date().timeIntervalSince(start), droppedTracks: info.otherTracks,
-                            droppedDolbyVision: info.hasDolbyVision)
+                            seconds: Date().timeIntervalSince(start), droppedTracks: dropped,
+                            droppedDolbyVision: info.hasDolbyVision && !(outInfo?.hasDolbyVision ?? false))
         if result.ratio > settings.maximumOutputRatio {
             try? FileManager.default.removeItem(at: output)
             throw EncodeError.notSmaller(ratio: result.ratio)

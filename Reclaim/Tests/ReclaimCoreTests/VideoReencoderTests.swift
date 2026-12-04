@@ -120,3 +120,34 @@ private func metadataValue(_ url: URL, _ key: AVMetadataKey) async throws -> Str
     let noisy = VideoQuality.ssim(a, b, width: w, height: h)
     #expect(noisy < 0.95 && noisy > 0)
 }
+
+@Test func timedMetadataTrackIsCarriedWithItsAssociation() async throws {
+    let dir = try VideoFixtures.tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let src = dir.appending(path: "src.mov"), out = dir.appending(path: "out.mov")
+    try await VideoFixtures.make(at: src, seconds: 2, timedMetadata: true)
+    let result = try await VideoReencoder.encode(src, to: out, settings: .init(preset: .balanced))
+    #expect(result.droppedTracks.isEmpty)
+    #expect(!result.droppedDolbyVision)
+
+    let asset = AVURLAsset(url: out)
+    let meta = try await asset.loadTracks(withMediaType: .metadata)
+    #expect(meta.count == 1)
+    let track = try #require(meta.first)
+    let fd = try #require(try await track.load(.formatDescriptions).first)
+    #expect((CMMetadataFormatDescriptionGetIdentifiers(fd) as? [String]) == [VideoFixtures.timedMetadataIdentifier])
+    let video = try #require(try await asset.loadTracks(withMediaType: .video).first)
+    let referents = try await track.loadAssociatedTracks(ofType: .metadataReferent)
+    #expect(referents.map(\.trackID) == [video.trackID])
+
+    let reader = try AVAssetReader(asset: asset)
+    let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
+    let groups = AVAssetReaderOutputMetadataAdaptor(assetReaderTrackOutput: output)
+    reader.add(output)
+    reader.startReading()
+    var values: [String] = []
+    while let g = groups.nextTimedMetadataGroup() {
+        for item in g.items { if let v = try await item.load(.stringValue) { values.append(v) } }
+    }
+    #expect(values == ["group 0", "group 1", "group 2", "group 3"])
+}

@@ -8,9 +8,10 @@ import Foundation
 enum VideoFixtures {
     static let creationDate = "2021-06-01T12:34:56+0000"
     static let location = "+48.8584+002.2945/"
+    static let timedMetadataIdentifier = "mdta/com.example.reclaim.test"
 
     static func make(at url: URL, seconds: Double = 1, fps: Int32 = 30, width: Int = 640, height: Int = 360,
-                     bitrate: Int = 20_000_000, audio: Bool = true) async throws {
+                     bitrate: Int = 20_000_000, audio: Bool = true, timedMetadata: Bool = false) async throws {
         try? FileManager.default.removeItem(at: url)
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
         func item(_ key: AVMetadataKey, _ value: String) -> AVMetadataItem {
@@ -41,6 +42,23 @@ enum VideoFixtures {
             a.expectsMediaDataInRealTime = false
             writer.add(a)
             audioInput = a
+        }
+        // Optional timed metadata track (like an iPhone's orientation track), described as
+        // the video track's content (`cdsc`).
+        var metadataAdaptor: AVAssetWriterInputMetadataAdaptor?
+        if timedMetadata {
+            let spec: [String: Any] = [
+                kCMMetadataFormatDescriptionMetadataSpecificationKey_Identifier as String: Self.timedMetadataIdentifier,
+                kCMMetadataFormatDescriptionMetadataSpecificationKey_DataType as String: kCMMetadataBaseDataType_UTF8 as String,
+            ]
+            var fd: CMFormatDescription?
+            CMMetadataFormatDescriptionCreateWithMetadataSpecifications(allocator: nil, metadataType: kCMMetadataFormatType_Boxed,
+                                                                        metadataSpecifications: [spec] as CFArray, formatDescriptionOut: &fd)
+            let m = AVAssetWriterInput(mediaType: .metadata, outputSettings: nil, sourceFormatHint: fd)
+            m.expectsMediaDataInRealTime = false
+            m.addTrackAssociation(withTrackOf: video, type: AVAssetTrack.AssociationType.metadataReferent.rawValue)
+            writer.add(m)
+            metadataAdaptor = AVAssetWriterInputMetadataAdaptor(assetWriterInput: m)
         }
         writer.startWriting()
         writer.startSession(atSourceTime: .zero)
@@ -80,6 +98,7 @@ enum VideoFixtures {
         let pool = adaptor.pixelBufferPool!
         let videoBox = Box((video, adaptor, pool))
         let audioBox = Box((audioInput, audioBuffers))
+        let metadataBox = Box(metadataAdaptor)
         await withTaskGroup(of: Void.self) { group in
             group.addTask {
                 await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
@@ -108,6 +127,26 @@ enum VideoFixtures {
                             n += 1
                         }
                         if n >= buffers.count && !done { done = true; audio.markAsFinished(); c.resume() }
+                    }
+                }
+            }
+            group.addTask {
+                guard let adaptor = metadataBox.value else { return }
+                let groups = Int(seconds * 2)
+                await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+                    var n = 0
+                    var done = false
+                    adaptor.assetWriterInput.requestMediaDataWhenReady(on: DispatchQueue(label: "fixture.metadata")) {
+                        while adaptor.assetWriterInput.isReadyForMoreMediaData && n < groups {
+                            let item = AVMutableMetadataItem()
+                            item.identifier = AVMetadataIdentifier(rawValue: Self.timedMetadataIdentifier)
+                            item.dataType = kCMMetadataBaseDataType_UTF8 as String
+                            item.value = "group \(n)" as NSString
+                            let range = CMTimeRange(start: CMTime(value: CMTimeValue(n), timescale: 2), duration: CMTime(value: 1, timescale: 2))
+                            adaptor.append(AVTimedMetadataGroup(items: [item], timeRange: range))
+                            n += 1
+                        }
+                        if n >= groups && !done { done = true; adaptor.assetWriterInput.markAsFinished(); c.resume() }
                     }
                 }
             }
