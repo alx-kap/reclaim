@@ -86,10 +86,19 @@ public enum ReencodePreview {
 
     static var root: URL { ReclaimPaths.work.appending(path: "preview") }
 
+    static func directory(_ id: String) -> URL { root.appending(path: id.replacingOccurrences(of: "/", with: "_")) }
+
+    /// The original a preview already downloaded, if it is complete (same name and size).
+    public static func cachedOriginal(id: String, filename: String, bytes: Int64) -> URL? {
+        let url = directory(id).appending(path: filename)
+        let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value
+        return size == bytes && bytes > 0 ? url : nil
+    }
+
     /// Encodes `seconds` from the middle of the video. Reuses a downloaded original.
     public static func make(id: String, preset: ReencodeProfile.Preset, seconds: Double = 10,
                             progress: @escaping @Sendable (String, Double?) -> Void = { _, _ in }) async throws -> Result {
-        let dir = root.appending(path: id.replacingOccurrences(of: "/", with: "_"))
+        let dir = directory(id)
         let existing = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil))?
             .first { !$0.lastPathComponent.hasPrefix("preview-") }
         let original: URL
@@ -113,6 +122,9 @@ public enum ReencodePreview {
         return Result(original: original, encoded: out, start: start, length: length,
                       ratio: Double(r.outputBytes) / max(span, 1), psnr: q.minimum, ssim: q.ssimMinimum)
     }
+
+    /// Frees one video's preview files.
+    public static func clear(id: String) { try? FileManager.default.removeItem(at: directory(id)) }
 
     /// Frees the preview cache.
     public static func clear() { try? FileManager.default.removeItem(at: root) }

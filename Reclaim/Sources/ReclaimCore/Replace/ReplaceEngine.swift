@@ -169,6 +169,16 @@ public final class ReplaceEngine: @unchecked Sendable {
             switch state {
             case .planned:
                 try TestSetGuard.check([start.sourceID], registry: registry)
+                if let cached = ReencodePreview.cachedOriginal(id: start.sourceID, filename: snap.originalFilename,
+                                                               bytes: snap.originalBytes) {
+                    // Already downloaded for a preview: an APFS clone costs no time or space.
+                    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                    try? FileManager.default.removeItem(at: src)
+                    try FileManager.default.copyItem(at: cached, to: src)
+                    try journal.update(start.id, to: .downloaded, note: "reused the preview download"); state = .downloaded
+                    crashIfRequested(.afterDownload)
+                    continue
+                }
                 report(.downloading)
                 _ = try await OriginalDownloader.downloadVideo(localIdentifier: start.sourceID, to: dir) { p in
                     progress(.init(item: id, phase: .downloading, fraction: p))
@@ -252,7 +262,10 @@ public final class ReplaceEngine: @unchecked Sendable {
         options.workRoot.appending(path: item.batch.replacingOccurrences(of: ":", with: "-")).appending(path: "\(item.id)")
     }
 
-    func cleanUp(_ item: ReplaceJournal.Item) { try? FileManager.default.removeItem(at: workDir(item)) }
+    func cleanUp(_ item: ReplaceJournal.Item) {
+        try? FileManager.default.removeItem(at: workDir(item))
+        ReencodePreview.clear(id: item.sourceID)
+    }
 
     // MARK: Checks
 

@@ -48,18 +48,86 @@ final class VideosModel {
     private(set) var previews: [String: PreviewState] = [:]
     private(set) var lastError: String?
 
+    /// What the last run or removal did, shown until dismissed.
+    struct Summary: Equatable {
+        enum Kind { case run, removal }
+        struct Line: Equatable, Identifiable { let id: String; let name: String; let reason: String }
+        var kind: Kind
+        var ready = 0
+        var removed = 0
+        var saved: Int64 = 0
+        var skipped: [Line] = []
+        var failed: [Line] = []
+    }
+    var summary: Summary?
+    private var summarize: (Summary.Kind, Set<String>)?
+
     private var runTask: Task<Void, Never>?
     private var previewTasks: [String: Task<Void, Never>] = [:]
     private var journalToAsset: [Int64: String] = [:]
     private var didAutoCheck = false
     private let journal = try? ReplaceJournal()
 
+    // MARK: Sorting and filters
+
+    enum SortOrder: String, CaseIterable, Identifiable {
+        case saving = "Biggest Saving", size = "Largest", newest = "Newest", oldest = "Oldest"
+        var id: String { rawValue }
+    }
+    enum AgeFilter: String, CaseIterable, Identifiable {
+        case any = "Any Age", year = "Older Than 1 Year", threeYears = "Older Than 3 Years"
+        var id: String { rawValue }
+        var cutoff: Date? {
+            switch self {
+            case .any: nil
+            case .year: Calendar.current.date(byAdding: .year, value: -1, to: Date())
+            case .threeYears: Calendar.current.date(byAdding: .year, value: -3, to: Date())
+            }
+        }
+    }
+    enum SizeFilter: String, CaseIterable, Identifiable {
+        case any = "Any Size", over100 = "Over 100 MB", over500 = "Over 500 MB", over1000 = "Over 1 GB"
+        var id: String { rawValue }
+        var minimum: Int64 {
+            switch self { case .any: 0; case .over100: 100_000_000; case .over500: 500_000_000; case .over1000: 1_000_000_000 }
+        }
+    }
+
+    var sortOrder: SortOrder = .saving
+    var resolutionFilter: ReencodeProfile.Resolution?      // nil = all
+    var ageFilter: AgeFilter = .any
+    var sizeFilter: SizeFilter = .any
+    var isFiltered: Bool { resolutionFilter != nil || ageFilter != .any || sizeFilter != .any }
+    func clearFilters() { resolutionFilter = nil; ageFilter = .any; sizeFilter = .any }
+
+    private func passesFilters(_ c: VideoCandidate) -> Bool {
+        if let r = resolutionFilter, c.resolution != r { return false }
+        if let cutoff = ageFilter.cutoff, (c.creationDate ?? .distantFuture) > cutoff { return false }
+        return c.bytes >= sizeFilter.minimum
+    }
+
+    private func sorted(_ list: [VideoCandidate]) -> [VideoCandidate] {
+        switch sortOrder {
+        case .saving: list.sorted { ($0.bytes - (after($0) ?? $0.bytes)) > ($1.bytes - (after($1) ?? $1.bytes)) }
+        case .size: list.sorted { $0.bytes > $1.bytes }
+        case .newest: list.sorted { ($0.creationDate ?? .distantPast) > ($1.creationDate ?? .distantPast) }
+        case .oldest: list.sorted { ($0.creationDate ?? .distantPast) < ($1.creationDate ?? .distantPast) }
+        }
+    }
+
     // MARK: Derived lists
 
-    /// Videos that can be shrunk, plus any with work in progress or done this session.
-    var eligible: [VideoCandidate] {
+    /// Every video that can be shrunk (ignores filters).
+    var allEligible: [VideoCandidate] {
         candidates.filter { $0.excludedBecause == nil && shrunk[$0.id] == nil }
     }
+
+    /// Eligible videos matching the filters, in the chosen order. Videos with work in progress
+    /// always show, so a filter never hides something Reclaim is changing.
+    var eligible: [VideoCandidate] {
+        sorted(allEligible.filter { passesFilters($0) || !status(of: $0.id).isStartable })
+    }
+    var hiddenByFilters: Int { allEligible.count - eligible.count }
     var finished: [VideoCandidate] { candidates.filter { shrunk[$0.id] != nil } }
     var excluded: [VideoCandidate] {
         candidates.filter { $0.excludedBecause != nil && shrunk[$0.id] == nil && !isPendingReplacement($0.id) }
@@ -85,12 +153,12 @@ final class VideosModel {
     func isMeasured(_ c: VideoCandidate) -> Bool {
         switch status(of: c.id) { case .ready, .done: true; default: false }
     }
-    var readyCount: Int { eligible.filter { if case .ready = status(of: $0.id) { true } else { false } }.count }
+    var readyCount: Int { allEligible.filter { if case .ready = status(of: $0.id) { true } else { false } }.count }
     var readySavings: Int64 {
-        eligible.reduce(0) { total, c in if case .ready(let s) = status(of: c.id) { total + s } else { total } }
+        allEligible.reduce(0) { total, c in if case .ready(let s) = status(of: c.id) { total + s } else { total } }
     }
     var pendingCount: Int {
-        eligible.filter { s in
+        allEligible.filter { s in
             switch status(of: s.id) { case .waiting, .working: true; default: false }
         }.count
     }
@@ -154,10 +222,34 @@ final class VideosModel {
         status = newStatus
         shrunk = newShrunk
         replacementsInProgress = pending
+        if let (kind, ids) = summarize, !isRunning, !isRemoving {
+            summarize = nil
+            summary = makeSummary(kind, ids, items)
+        }
         if !didAutoCheck {
             didAutoCheck = true
-            checked = Set(eligible.filter { status(of: $0.id).isIdle }.map(\.id))
+            checked = Set(allEligible.filter { status(of: $0.id).isIdle }.map(\.id))
         }
+    }
+
+    private func makeSummary(_ kind: Summary.Kind, _ ids: Set<String>, _ items: [ReplaceJournal.Item]) -> Summary {
+        var s = Summary(kind: kind)
+        let latest = Dictionary(items.map { ($0.sourceID, $0) }, uniquingKeysWith: { _, b in b })
+        let names = Dictionary(candidates.map { ($0.id, $0.creationDate?.formatted(date: .abbreviated, time: .shortened) ?? $0.filename) },
+                               uniquingKeysWith: { a, _ in a })
+        for id in ids {
+            guard let item = latest[id] else { continue }
+            let name = names[id] ?? item.snapshot?.originalFilename ?? "Video"
+            let saved = max(0, (item.snapshot?.originalBytes ?? 0) - (item.outputBytes ?? 0))
+            switch item.state {
+            case .assetVerified: s.ready += 1; s.saved += saved
+            case .done: s.removed += 1; s.saved += saved
+            case .skipped: s.skipped.append(.init(id: id, name: name, reason: item.note ?? "")) 
+            case .failed: s.failed.append(.init(id: id, name: name, reason: item.note ?? ""))
+            default: break
+            }
+        }
+        return s
     }
 
     // MARK: Queue
@@ -166,8 +258,10 @@ final class VideosModel {
         guard let journal, !isRunning else { return }
         let entries = selectedIdle.map { (id: $0.id, preset: preset(for: $0.id)) }
         lastError = nil
+        summary = nil
         isRunning = true
         for e in entries { status[e.id] = .waiting }
+        let runIDs = Set(entries.map(\.id)).union(allEligible.filter { status(of: $0.id) == .waiting }.map(\.id))
         runTask = Task {
             let engine = ReplaceEngine(journal: journal)
             do {
@@ -183,6 +277,7 @@ final class VideosModel {
             }
             isRunning = false
             runTask = nil
+            summarize = (.run, runIDs)
             refresh()
         }
     }
@@ -192,7 +287,7 @@ final class VideosModel {
 
     /// Unfinished work from an earlier run (paused, quit or crashed).
     var canResume: Bool {
-        !isRunning && eligible.contains { status(of: $0.id) == .waiting }
+        !isRunning && allEligible.contains { status(of: $0.id) == .waiting }
     }
 
     private func refreshJournalMap() {
@@ -211,7 +306,9 @@ final class VideosModel {
     func removeOriginals() {
         guard let journal, !isRemoving else { return }
         isRemoving = true
-        for c in eligible { if case .ready = status(of: c.id) { status[c.id] = .removing } }
+        summary = nil
+        let removing = Set(allEligible.filter { if case .ready = status(of: $0.id) { true } else { false } }.map(\.id))
+        for c in allEligible { if case .ready = status(of: c.id) { status[c.id] = .removing } }
         Task {
             let engine = ReplaceEngine(journal: journal)
             do {
@@ -221,6 +318,7 @@ final class VideosModel {
                 lastError = error.localizedDescription
             }
             isRemoving = false
+            summarize = (.removal, removing)
             refresh()
         }
     }

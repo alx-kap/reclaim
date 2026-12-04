@@ -47,6 +47,7 @@ struct VideosView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { actionBar }
         .animation(.snappy, value: model.readyCount)
         .animation(.snappy, value: model.isRunning)
+        .animation(.snappy, value: model.summary)
     }
 
     private var header: some View {
@@ -97,8 +98,20 @@ struct VideosView: View {
                 ForEach(model.eligible) { v in
                     VideoRow(model: model, video: v).tag(v.id)
                 }
+                if model.hiddenByFilters > 0 {
+                    HStack {
+                        Text("\(model.hiddenByFilters) more hidden by filters").foregroundStyle(.secondary)
+                        Button("Show All") { model.clearFilters() }.buttonStyle(.link)
+                    }
+                    .font(.callout)
+                }
             } header: {
                 SectionTitle(text: "Videos", detail: "\(model.eligible.count) · \(bytes(model.eligible.reduce(0) { $0 + $1.bytes }))") {
+                    FilterMenu(model: model)
+                    Picker("Sort", selection: $model.sortOrder) {
+                        ForEach(VideosModel.SortOrder.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.menu).labelsHidden().fixedSize()
                     let all = Set(model.eligible.filter { model.status(of: $0.id).isStartable }.map(\.id))
                     Button(model.checked.isSuperset(of: all) && !all.isEmpty ? "Deselect All" : "Select All") {
                         model.checked = model.checked.isSuperset(of: all) ? model.checked.subtracting(all) : model.checked.union(all)
@@ -124,6 +137,7 @@ struct VideosView: View {
         }
         .listStyle(.inset)
         .animation(.snappy, value: model.finished.map(\.id))
+        .animation(.snappy, value: model.eligible.map(\.id))
     }
 
     // MARK: Action bar
@@ -146,9 +160,9 @@ struct VideosView: View {
                     Text("Working on \(model.pendingCount) video\(model.pendingCount == 1 ? "" : "s"). Your originals aren't touched.")
                         .foregroundStyle(.secondary)
                         .contentTransition(.numericText())
-                } else {
-                    Text("Nothing is removed until you review the results.")
-                        .foregroundStyle(.secondary)
+                } else if let summary = model.summary {
+                    SummaryLine(summary: summary) { model.summary = nil }
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
                 Spacer()
                 if model.isRunning {
@@ -181,6 +195,86 @@ struct VideosView: View {
         case .balanced: "About half the size or less. Differences are hard to spot."
         case .high: "Closest to the original; saves less space."
         }
+    }
+}
+
+// MARK: - Filters and summary
+
+struct FilterMenu: View {
+    @Bindable var model: VideosModel
+
+    var body: some View {
+        Menu {
+            Picker("Resolution", selection: $model.resolutionFilter) {
+                Text("All Resolutions").tag(ReencodeProfile.Resolution?.none)
+                Text("4K").tag(ReencodeProfile.Resolution?.some(.uhd4K))
+                Text("1080p").tag(ReencodeProfile.Resolution?.some(.hd1080))
+            }
+            Picker("Age", selection: $model.ageFilter) {
+                ForEach(VideosModel.AgeFilter.allCases) { Text($0.rawValue).tag($0) }
+            }
+            Picker("Size", selection: $model.sizeFilter) {
+                ForEach(VideosModel.SizeFilter.allCases) { Text($0.rawValue).tag($0) }
+            }
+            if model.isFiltered {
+                Divider()
+                Button("Clear Filters") { model.clearFilters() }
+            }
+        } label: {
+            Label("Filter", systemImage: model.isFiltered ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+        }
+        .menuStyle(.borderlessButton).fixedSize()
+        .help("Filter by resolution, age or size")
+    }
+}
+
+struct SummaryLine: View {
+    let summary: VideosModel.Summary
+    let dismiss: () -> Void
+    @State private var showDetails = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: summary.failed.isEmpty ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                .foregroundStyle(summary.failed.isEmpty ? .green : .orange)
+            Text(text).lineLimit(1)
+            if !summary.skipped.isEmpty || !summary.failed.isEmpty {
+                Button("Details") { showDetails = true }
+                    .buttonStyle(.link)
+                    .popover(isPresented: $showDetails, arrowEdge: .top) { details }
+            }
+            Button(action: dismiss) { Image(systemName: "xmark") }
+                .buttonStyle(.borderless).foregroundStyle(.secondary).help("Dismiss")
+        }
+        .font(.callout)
+    }
+
+    private var text: String {
+        var parts: [String] = []
+        switch summary.kind {
+        case .run:
+            if summary.ready > 0 { parts.append("\(summary.ready) ready (\(bytes(summary.saved)))") }
+        case .removal:
+            parts.append("\(summary.removed) original\(summary.removed == 1 ? "" : "s") removed, \(bytes(summary.saved)) saved")
+        }
+        if !summary.skipped.isEmpty { parts.append("\(summary.skipped.count) skipped") }
+        if !summary.failed.isEmpty { parts.append("\(summary.failed.count) didn’t work") }
+        return parts.isEmpty ? "Nothing to do" : parts.joined(separator: " · ")
+    }
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(summary.failed) { line in
+                Label { VStack(alignment: .leading) { Text(line.name); Text(line.reason).font(.caption).foregroundStyle(.secondary) } }
+                    icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
+            }
+            ForEach(summary.skipped) { line in
+                Label { VStack(alignment: .leading) { Text(line.name); Text(line.reason).font(.caption).foregroundStyle(.secondary) } }
+                    icon: { Image(systemName: "forward.fill").foregroundStyle(.secondary) }
+            }
+        }
+        .padding(14)
+        .frame(width: 360, alignment: .leading)
     }
 }
 
