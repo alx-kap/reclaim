@@ -63,6 +63,20 @@ struct SpikeView: View {
             save(r)
             return
         }
+        if args.contains("--photos-db-probe") {
+            _ = await PhotoScanner.requestAccess()
+            await PhotosDBProbe.run(into: r)
+            report = r.text
+            save(r)
+            return
+        }
+        if args.contains("--duplication-report") {
+            _ = await PhotoScanner.requestAccess()
+            await DuplicationReport.run(into: r)
+            report = r.text
+            save(r)
+            return
+        }
         if args.contains("--export-check") {
             await ExportCheck.run(into: r)
             report = r.text
