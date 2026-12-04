@@ -5,7 +5,7 @@ import Foundation
 /// key describing the item it was made from; a changed item gets a new key and is recomputed.
 /// Pure cache: dropped on a schema change. Thread-safe.
 public final class MatchStore: @unchecked Sendable {
-    public static let schemaVersion: Int64 = 1
+    public static let schemaVersion: Int64 = 2
     public static var defaultURL: URL { ReclaimPaths.caches.appending(path: "matches.sqlite") }
 
     private let db: SQLiteDatabase
@@ -19,9 +19,10 @@ public final class MatchStore: @unchecked Sendable {
         try db.query("PRAGMA user_version") { version = $0.int(0) }
         if version != Self.schemaVersion {
             try db.execute("""
-                DROP TABLE IF EXISTS attachments; DROP TABLE IF EXISTS assets;
+                DROP TABLE IF EXISTS attachments; DROP TABLE IF EXISTS assets; DROP TABLE IF EXISTS fine;
                 CREATE TABLE attachments (guid TEXT PRIMARY KEY, key TEXT NOT NULL, facts BLOB, sig BLOB);
                 CREATE TABLE assets (id TEXT PRIMARY KEY, key TEXT NOT NULL, sig BLOB, frame_sig BLOB);
+                CREATE TABLE fine (pair TEXT PRIMARY KEY, value REAL NOT NULL);
                 PRAGMA user_version = \(Self.schemaVersion);
                 """)
         }
@@ -80,6 +81,19 @@ public final class MatchStore: @unchecked Sendable {
             try db.query("INSERT OR REPLACE INTO assets(id, key, sig, frame_sig) VALUES (?,?,?,?)",
                          [.text(id), .text(key), Self.blob(e.signature), Self.blob(e.frameSignature)])
         }
+    }
+
+    /// 128 px correlations, keyed by both items' keys (so a change to either recomputes).
+    public func fineCorrelations() throws -> [String: Double] {
+        try locked {
+            var out: [String: Double] = [:]
+            try db.query("SELECT pair, value FROM fine") { out[$0.string(0) ?? ""] = $0.double(1) }
+            return out
+        }
+    }
+
+    public func save(fine pair: String, _ value: Double) throws {
+        try locked { try db.query("INSERT OR REPLACE INTO fine(pair, value) VALUES (?,?)", [.text(pair), .double(value)]) }
     }
 
     static func blob<T: Encodable>(_ v: T?) -> SQLiteDatabase.Value {

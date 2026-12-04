@@ -40,6 +40,7 @@ struct MessagesView: View {
                                  detail: "\((b.byKind[.video]?.count ?? 0).formatted()) items")
                         StatTile(label: "On this Mac", value: "\(Int((Double(b.onThisMac.bytes) / Double(max(b.total.bytes, 1)) * 100).rounded()))%",
                                  detail: "\(bytes(b.total.bytes - b.onThisMac.bytes)) not downloaded here")
+                        InPhotosTile()
                         StatTile(label: "Conversations", value: b.conversations.count.formatted(), detail: "with attachments")
                     }
                     HStack(alignment: .top, spacing: 16) {
@@ -61,8 +62,6 @@ struct MessagesView: View {
                             .frame(height: 180)
                         }
                     }
-                    Text("Reclaim never deletes from Messages. Deleting happens in Messages itself (a conversation → Info → Photos), which the Messages toolkit (M2) will guide.")
-                        .font(.caption).foregroundStyle(.secondary)
                 }
                 .padding(24)
             }
@@ -74,6 +73,39 @@ struct MessagesView: View {
 }
 
 func kindName(_ k: AttachmentRecord.Kind) -> String { k.displayName }
+
+/// How much of Messages is already in the Photos library.
+struct InPhotosTile: View {
+    @Environment(AuditModel.self) private var model
+
+    var body: some View {
+        switch model.matchScan {
+        case .running(_, let fraction) where model.photoMatches.isEmpty:
+            StatTile(label: "Already in Photos", value: "…",
+                     detail: fraction.map { "Checking \(Int(($0 * 100).rounded()))%" } ?? "Checking")
+        case .failed(let e):
+            StatTile(label: "Already in Photos", value: "—", detail: "Couldn't check").help(e)
+        default:
+            StatTile(label: "Already in Photos", value: bytes(model.inPhotosTotal.bytes),
+                     detail: "\(model.inPhotosTotal.count.formatted()) items")
+        }
+    }
+}
+
+/// Marks an attachment found in the Photos library.
+struct InPhotosBadge: View {
+    let match: PhotosMatcher.Match
+
+    var body: some View {
+        Label("In Photos", systemImage: "photo.on.rectangle")
+            .font(.caption2.weight(.medium))
+            .padding(.horizontal, 5).padding(.vertical, 1)
+            .background(.green.opacity(0.18), in: Capsule())
+            .foregroundStyle(.green)
+            .help(match.method == .identicalFile ? "Identical file in Photos"
+                  : match.method == .sameVideoMetadata ? "Same video in Photos (date and length)" : "Same picture in Photos")
+    }
+}
 
 struct ConversationTable: View {
     @Environment(AuditModel.self) private var model
@@ -91,6 +123,11 @@ struct ConversationTable: View {
             .width(min: 160, ideal: 240)
             TableColumn("Size") { c in Text(bytes(c.totals.bytes)).monospacedDigit() }.width(80)
             TableColumn("Items") { c in Text(c.totals.count.formatted()).monospacedDigit() }.width(60)
+            TableColumn("In Photos") { c in
+                let b = model.inPhotosByChat[c.rowID]?.bytes ?? 0
+                Text(b > 0 ? bytes(b) : "—").monospacedDigit().foregroundStyle(b > 0 ? .primary : .tertiary)
+            }
+            .width(75)
             TableColumn("Videos · Photos · Other") { c in SplitBar(totals: c.totals) }.width(min: 80, ideal: 120)
             TableColumn("Dates") { c in Text(span(c.totals)).foregroundStyle(.secondary) }.width(min: 70, ideal: 85)
             TableColumn("On Mac") { c in
@@ -167,12 +204,18 @@ struct ConversationDetail: View {
                     LabeledContent(kindName(kind), value: bytes(b))
                 }
                 if chat.totals.bytesFromMe > 0 { LabeledContent("Sent by you", value: bytes(chat.totals.bytesFromMe)) }
+                if let p = model.inPhotosByChat[chat.rowID] {
+                    LabeledContent("Already in Photos", value: "\(bytes(p.bytes)) · \(p.count.formatted()) items")
+                }
                 Text("Largest attachments").font(.headline).padding(.top, 6)
                 ForEach(Array(largest), id: \.rowID) { a in
                     HStack(spacing: 10) {
                         AttachmentThumb(path: a.isOnDisk ? a.path : nil, kind: a.kind)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(bytes(a.bytes)).monospacedDigit().bold()
+                            HStack(spacing: 6) {
+                                Text(bytes(a.bytes)).monospacedDigit().bold()
+                                if let m = model.photoMatches[a.rowID] { InPhotosBadge(match: m) }
+                            }
                             Text([a.date?.formatted(date: .abbreviated, time: .omitted),
                                   chat.isGroup ? model.senderName(a.senderHandle) : (a.isFromMe ? "Sent by you" : nil),
                                   a.isOnDisk ? nil : "not on this Mac"].compactMap { $0 }.joined(separator: " · "))

@@ -78,6 +78,7 @@ public struct PhotosMatcher: Sendable {
         for a in assets { keys[a.localIdentifier] = (Self.key(a), a.mediaKind == .video) }
         let media = attachments.filter { ($0.kind == .image || $0.kind == .video) && $0.isOnDisk && $0.path != nil }
         let cachedAttachments = try store.attachments()
+        let fines = try store.fineCorrelations()
         let assetSigs = AssetSignatures(store: store, cached: try store.assets(), side: rules.renderSide)
         let rules = self.rules, store = self.store
         let counter = Counter()
@@ -92,7 +93,7 @@ public struct PhotosMatcher: Sendable {
                 group.addTask {
                     try Task.checkCancellation()
                     return await Self.match(a, cached: cached, lib: lib, keys: keys, assetSigs: assetSigs,
-                                            store: store, rules: rules, comparisons: comparisons)
+                                            store: store, rules: rules, fines: fines, comparisons: comparisons)
                 }
             }
             for _ in 0..<rules.concurrency { add() }
@@ -110,7 +111,7 @@ public struct PhotosMatcher: Sendable {
 
     static func match(_ a: AttachmentRecord, cached: (key: String, entry: MatchStore.AttachmentEntry)?,
                       lib: PhotosMatch.Library, keys: [String: (key: String, isVideo: Bool)],
-                      assetSigs: AssetSignatures, store: MatchStore, rules: Rules,
+                      assetSigs: AssetSignatures, store: MatchStore, rules: Rules, fines: [String: Double] = [:],
                       comparisons: (@Sendable (Comparison) -> Void)?, onFine: (@Sendable (Double) -> Void)? = nil) async -> Match? {
         let path = a.path!
         let key = "\(path)|\(a.fileBytes ?? -1)"
@@ -142,9 +143,13 @@ public struct PhotosMatcher: Sendable {
         }
         // Not the same file: look closer before calling it the same picture.
         if var b = best, b.method == .samePicture {
-            guard let x = try? await FeaturePrints.image(ofFile: path, isVideo: false, side: rules.renderSide),
-                  let y = try? await FeaturePrints.image(ofAsset: b.assetID, side: rules.renderSide) else { return nil }
-            b.fineCorrelation = PixelSignature.fineCorrelation(x, y)
+            let pair = "\(key)|\(b.assetID)|\(keys[b.assetID]?.key ?? "")"
+            if let v = fines[pair] { b.fineCorrelation = v } else {
+                guard let x = try? await FeaturePrints.image(ofFile: path, isVideo: false, side: rules.renderSide),
+                      let y = try? await FeaturePrints.image(ofAsset: b.assetID, side: rules.renderSide) else { return nil }
+                b.fineCorrelation = PixelSignature.fineCorrelation(x, y)
+                try? store.save(fine: pair, b.fineCorrelation!)
+            }
             onFine?(b.fineCorrelation!)
             guard b.fineCorrelation! >= rules.fineCorrelation else { return nil }
             best = b

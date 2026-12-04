@@ -51,6 +51,13 @@ final class AuditModel {
 
     var photosScan: ScanState = .idle
     var messagesScan: ScanState = .idle
+    /// "Already in Photos": best match per attachment ROWID (M2).
+    var photoMatches: [Int64: PhotosMatcher.Match] = [:]
+    /// Count and bytes already in Photos, per chat ROWID.
+    var inPhotosByChat: [Int64: (count: Int, bytes: Int64)] = [:]
+    var inPhotosTotal: (count: Int, bytes: Int64) = (0, 0)
+    var matchScan: ScanState = .idle
+    private var matchTask: Task<Void, Never>?
     var storeError: String?
 
     var appleFigures = AppleFigures.load() { didSet { appleFigures.save() } }
@@ -162,6 +169,7 @@ final class AuditModel {
     func cancelScans() {
         photosTask?.cancel()
         messagesTask?.cancel()
+        matchTask?.cancel()
     }
 
     /// Levers and breakdowns, computed off the main actor.
@@ -177,6 +185,45 @@ final class AuditModel {
         levers = l
         photosBreakdown = assets.isEmpty ? nil : pb
         messagesBreakdown = attachments.isEmpty && conversations.isEmpty ? nil : mb
+        matchPhotos()
+    }
+
+    /// Looks for Messages attachments that are already in Photos. Runs once both scans are
+    /// done; restarts when either changes. Read-only.
+    func matchPhotos() {
+        guard !photosScan.isRunning, !messagesScan.isRunning,
+              let assets = photos?.assets, !assets.isEmpty,
+              let attachments = messages?.attachments, !attachments.isEmpty else { return }
+        matchTask?.cancel()
+        matchScan = .running("Looking for photos already in your library…", fraction: nil)
+        matchTask = Task {
+            do {
+                let matcher = PhotosMatcher(store: try MatchStore())
+                let found = try await matcher.run(attachments: attachments, assets: assets) { p in
+                    Task { @MainActor in
+                        guard self.matchScan.isRunning else { return }
+                        self.matchScan = .running("Looking for photos already in your library…",
+                                                  fraction: Double(p.done) / Double(max(p.total, 1)))
+                    }
+                }
+                try Task.checkCancellation()
+                var byRow: [Int64: PhotosMatcher.Match] = [:]
+                for m in found { byRow[m.attachmentRowID] = m }
+                var byChat: [Int64: (count: Int, bytes: Int64)] = [:]
+                var total: (count: Int, bytes: Int64) = (0, 0)
+                for a in attachments where byRow[a.rowID] != nil {
+                    total.count += 1; total.bytes += a.bytes
+                    if let c = a.chatRowID { byChat[c, default: (0, 0)].count += 1; byChat[c, default: (0, 0)].bytes += a.bytes }
+                }
+                photoMatches = byRow
+                inPhotosByChat = byChat
+                inPhotosTotal = total
+                matchScan = .idle
+            } catch is CancellationError {
+            } catch {
+                matchScan = .failed("\(error)")
+            }
+        }
     }
 
     // MARK: Export

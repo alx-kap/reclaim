@@ -25,7 +25,11 @@ _Created 2026-12-03 from the planning conversation and competitor research (`doc
   - [x] Small gaps (2026-12-04): filters (resolution, age, size) and sort (biggest saving, largest, newest, oldest) — videos being worked on never hide; results summary after a run or removal (counts, saved, skipped/failed with reasons in a popover); a previewed video's download is reused (APFS clone) and preview files are cleared once the video is done. Checked in the app with 3 fresh test copies
   - [ ] Guided undo for Shrunk videos (recover in Photos → Reclaim deletes the new copy); optional
   - [ ] UI polish pass (author wants a professional, native feel with explanatory motion; deferred). Includes removing/minimizing the explanatory subtext throughout the app (e.g. the hint next to the quality picker): it reads as AI-written
-- [ ] M2 — Messages toolkit
+- [ ] **M2 — Messages toolkit** (started 2026-12-04, branch `m2-messages`)
+  - [ ] 1 Conversation triage (M1 table exists; ranking + suggested actions still to do)
+  - [x] 2 Already in Photos, engine (2026-12-04): `PhotosMatch` candidates (identical size anywhere / capture time to the second / ±3 days of the message, shape must agree) → pixel decision (`PixelSignature`, 32 px correlation + dHash, 128 px second check for same-picture; videos by first frame when the original is local, else strict metadata). Vision feature prints rejected for the decision (ARCHITECTURE.md). Full run on the real data: **62.7 GB of 134.7 GB** of image/video attachments on this Mac are already in Photos (6,683 items; 54.1 GB identical files). Cold run 4.3 min, cached in `~/Library/Caches/Reclaim/matches.sqlite`. Shown in the Messages tab (tile, "In Photos" column, badges per attachment)
+  - [ ] 2b Side-by-side preview of a match in the conversation detail; per-conversation "in Photos" list
+  - [ ] 3 Not-downloaded attachments marked "can't be checked" · [ ] 4 Save before deleting (export) · [ ] 5 Guided deletion checklist · [ ] 6 Keep Messages calculator · [ ] 7 Verify savings
 - [ ] M4 — Best shot: bursts & similar photos
 - [ ] **Duplicates (author request 2026-12-04):** find exact and near-duplicate photos/videos to save space. Not scheduled yet; overlaps M4 (similar photos), M2 ("already in Photos" for Messages) and Photos' own Duplicates album (macOS 13+), so first decide what Reclaim adds over it (e.g. near-duplicates, re-saved/edited copies, videos, iCloud savings shown per group, explained picks).
 - [ ] M5 — Clutter categories & quick triage
@@ -37,6 +41,7 @@ _Created 2026-12-03 from the planning conversation and competitor research (`doc
 M2 and M3 were swapped after the M1 audit (2026-12-03): video re-encode is the largest lever (~231 GB of 431 GB Photos) and deletes nothing; Messages levers (86 GB large videos, 121 GB older than a year) all need the user to delete in Messages.
 
 ### Resume here (updated 2026-12-04, end of session)
+- **M2 in progress on `m2-messages` (2026-12-04):** Already-in-Photos engine done and wired into the Messages tab (see Status → M2). Next: side-by-side preview of matches, then triage ranking/suggested actions, export, guided deletion. Spike: `--spike --match-photos [--count N | --all]` (private contact sheet of the weakest matches in `~/Library/Caches/Reclaim/spikes/match-sheet/`).
 - **Branches:** M1 and M3 merged into `main` locally on 2026-12-04 (merge of `m3-reencode`, which contains `m1-audit`). Nothing pushed. Start M2 on a new branch `m2-messages`.
 - **Decided 2026-12-04:** no 720p/SD re-encoding; quality chosen per video. Constant quality (`VideoReencoder.Settings(quality:)`) replaces the bitrate table (comparison in ARCHITECTURE.md → Verified).
 - **Done 2026-12-04:** presets Small 0.45 / Balanced 0.50 / High 0.55 in `Encode/ReencodeProfile.swift`; `VideoReencoder.Settings(preset:)`; estimator → ~184 GB (Balanced). Per-video sample-encode estimates are still to do (belongs with the M3 UI).
