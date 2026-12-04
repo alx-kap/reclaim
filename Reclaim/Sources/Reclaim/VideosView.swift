@@ -38,8 +38,8 @@ struct VideosView: View {
             } else if model.isLoading {
                 ProgressView("Looking for videos…").frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if model.candidates.isEmpty {
-                ContentUnavailableView("No test videos", systemImage: "film.stack",
-                                       description: Text("While Reclaim is in development it only works on copies in the “\(TestSetGuard.albumTitle)” album."))
+                ContentUnavailableView("No videos to shrink", systemImage: "film.stack",
+                                       description: Text("Add videos to an album named “\(TestSetGuard.trialAlbumTitle)” in Photos."))
             } else {
                 list
             }
@@ -59,12 +59,12 @@ struct VideosView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                Label("Test album only", systemImage: "testtube.2")
+                Label("Test and trial albums only", systemImage: "lock.shield")
                     .font(.caption.weight(.medium))
                     .padding(.horizontal, 8).padding(.vertical, 4)
                     .background(.orange.opacity(0.15), in: Capsule())
                     .foregroundStyle(.orange)
-                    .help("During development Reclaim only changes copies it made in the “\(TestSetGuard.albumTitle)” album.")
+                    .help("Reclaim only changes test copies in “\(TestSetGuard.albumTitle)” and up to \(TestSetGuard.trialLimit) videos you put in “\(TestSetGuard.trialAlbumTitle)”.")
             }
             HStack(spacing: 12) {
                 Metric(label: "Selected", value: "\(model.selectedAll.count)", detail: "of \(model.eligible.count) videos")

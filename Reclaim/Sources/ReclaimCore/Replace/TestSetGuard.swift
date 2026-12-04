@@ -1,41 +1,68 @@
 import Foundation
 import Photos
 
-/// Development safety lock (CLAUDE.md → Safety rules, decided 2026-12-04): replace and delete
-/// may only touch imported test copies. An item passes only if it is in the "Reclaim Test"
-/// album *and* in the registry Reclaim wrote when it created the item. Never bypass this.
+/// Safety lock (CLAUDE.md → Safety rules): replace and delete may only touch
+/// - imported test copies: in the "Reclaim Test" album *and* in the registry Reclaim wrote
+///   when it created them (2026-12-04), or
+/// - the author's trial set: videos the author put in the "Reclaim Trial" album themselves, at
+///   most `trialLimit` originals (decided 2026-12-04 for the M3 20-video run), plus the
+///   replacements Reclaim made of them (registered, and in the album via album carry-over).
+/// Nothing else in the library passes. Never bypass this.
 public enum TestSetGuard {
     public static let albumTitle = "Reclaim Test"
     public static let secondAlbumTitle = "Reclaim Test B"
+    public static let trialAlbumTitle = "Reclaim Trial"
+    public static let trialLimit = 25
 
     public enum GuardError: Error, Equatable, CustomStringConvertible {
         case noTestAlbum
         case notTestItems([String])
+        case trialTooLarge(Int)
         public var description: String {
             switch self {
-            case .noTestAlbum: "There is no \"\(TestSetGuard.albumTitle)\" album; nothing may be changed."
-            case .notTestItems(let ids): "Refused: \(ids.count) item(s) are not registered test copies in \"\(TestSetGuard.albumTitle)\"."
+            case .noTestAlbum: "There is no \"\(TestSetGuard.albumTitle)\" or \"\(TestSetGuard.trialAlbumTitle)\" album; nothing may be changed."
+            case .notTestItems(let ids): "Refused: \(ids.count) item(s) are neither test copies nor in \"\(TestSetGuard.trialAlbumTitle)\"."
+            case .trialTooLarge(let n): "Refused: \"\(TestSetGuard.trialAlbumTitle)\" holds \(n) videos; the limit is \(TestSetGuard.trialLimit)."
             }
         }
     }
 
     /// Identifiers that fail the check (pure, for tests).
-    public static func violations(_ ids: [String], albumMembers: Set<String>, registered: Set<String>) -> [String] {
-        ids.filter { !albumMembers.contains($0) || !registered.contains($0) }
+    public static func violations(_ ids: [String], albumMembers: Set<String>, registered: Set<String>,
+                                  trialMembers: Set<String> = []) -> [String] {
+        ids.filter { !(albumMembers.contains($0) && registered.contains($0)) && !trialMembers.contains($0) }
     }
 
-    /// Throws unless every identifier is a registered test copy in the test album. Call it
-    /// immediately before each `performChanges` that replaces or deletes.
+    /// Trial originals: album members that aren't Reclaim's own replacements.
+    public static func trialOriginals(_ members: Set<String>, replacements: Set<String>) -> Set<String> {
+        members.subtracting(replacements)
+    }
+
+    /// Throws unless every identifier passes. Call it immediately before each `performChanges`
+    /// that replaces or deletes, and when planning.
     public static func check(_ ids: [String], registry: TestSetRegistry = .init()) throws {
         guard !ids.isEmpty else { return }
-        let albums = userAlbums(titled: albumTitle)
-        guard !albums.isEmpty else { throw GuardError.noTestAlbum }
-        var members = Set<String>()
-        for album in albums {
-            PHAsset.fetchAssets(in: album, options: nil).enumerateObjects { a, _, _ in members.insert(a.localIdentifier) }
+        let testAlbums = userAlbums(titled: albumTitle), trialAlbums = userAlbums(titled: trialAlbumTitle)
+        guard !testAlbums.isEmpty || !trialAlbums.isEmpty else { throw GuardError.noTestAlbum }
+        let entries = try registry.load()
+        let trial = members(of: trialAlbums)
+        let replacements = Set(entries.filter { $0.note.hasPrefix("replacement") }.map(\.localIdentifier))
+        let originals = trialOriginals(trial, replacements: replacements)
+        if ids.contains(where: { trial.contains($0) }) && originals.count > trialLimit {
+            throw GuardError.trialTooLarge(originals.count)
         }
-        let bad = violations(ids, albumMembers: members, registered: Set(try registry.load().map(\.localIdentifier)))
+        let bad = violations(ids, albumMembers: members(of: testAlbums), registered: Set(entries.map(\.localIdentifier)),
+                             trialMembers: trial)
         if !bad.isEmpty { throw GuardError.notTestItems(bad) }
+    }
+
+    static func members(of albums: [PHAssetCollection]) -> Set<String> {
+        var ids = Set<String>()
+        let o = PHFetchOptions(); o.includeHiddenAssets = true
+        for album in albums {
+            PHAsset.fetchAssets(in: album, options: o).enumerateObjects { a, _, _ in ids.insert(a.localIdentifier) }
+        }
+        return ids
     }
 
     static func userAlbums(titled title: String) -> [PHAssetCollection] {

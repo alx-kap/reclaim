@@ -43,6 +43,8 @@ Instead (decided 2026-12-04, replacing the earlier separate-account plan) destru
 3. **Safety nets as usual:** Reclaim's confirmation, Apple's system confirmation, Recently Deleted (30 days). Make a Time Machine backup before the first destructive run.
 4. **Clean up:** `--spike --remove-test-set` deletes the registered items (to Recently Deleted, with the system confirmation) and the albums.
 
+**Trial on real videos (2026-12-04, for the M3 20-video run).** The author makes an album named **"Reclaim Trial"** in Photos and puts the videos to try in it (≤ 25; the guard refuses everything in the album above that). Shrink Videos then lists them next to the test copies. Everything else stays the same: Compare and Undo while Ready, Remove Originals with Apple's confirmation, Recently Deleted for 30 days. Replacements carry the album membership, so they appear in "Reclaim Trial" too. Make a Time Machine backup first. Claude never adds videos to this album.
+
 Side effects to know: the copies sync to iCloud and the author's devices while they exist (a few hundred MB), and they appear in the timeline at their original dates. **Don't merge them in Photos → Duplicates**: a merge could keep the copy and delete the original.
 
 The real library is fine for read-only work (M1 audit, M2 analysis, M4 grouping/scoring with "add to album" actions only).

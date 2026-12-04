@@ -27,6 +27,7 @@ _Created 2026-12-03 from the planning conversation and competitor research (`doc
   - [ ] UI polish pass (author wants a professional, native feel with explanatory motion; deferred). Includes removing/minimizing the explanatory subtext throughout the app (e.g. the hint next to the quality picker): it reads as AI-written
 - [ ] M2 — Messages toolkit
 - [ ] M4 — Best shot: bursts & similar photos
+- [ ] **Duplicates (author request 2026-12-04):** find exact and near-duplicate photos/videos to save space. Not scheduled yet; overlaps M4 (similar photos), M2 ("already in Photos" for Messages) and Photos' own Duplicates album (macOS 13+), so first decide what Reclaim adds over it (e.g. near-duplicates, re-saved/edited copies, videos, iCloud savings shown per group, explained picks).
 - [ ] M5 — Clutter categories & quick triage
 - [ ] M6 — Photo conversions (Live → still, RAW → HEIC, JPEG → HEIC)
 - [ ] M7 — Archive to external drive
@@ -48,7 +49,8 @@ M2 and M3 were swapped after the M1 audit (2026-12-03): video re-encode is the l
 - **M3 UI first pass done 2026-12-04** (`VideosModel`, `VideosView`, `VideoDetail`). 5 test copies were shrunk from the UI and are "ready"; their originals haven't been removed (left for the author to try "Remove Originals…").
 - **Compare/Undo added 2026-12-04.** Undo wasn't run yet (needs the author's click on Apple's dialog).
 - **Small M3 gaps done 2026-12-04** (filters/sort, results summary, download reuse). 3 test copies are "Ready" in the app.
-- **Next (proposed):** a careful step off the test album — the guard allows one user-made album of ~20 real videos (needs the author's OK; changes the CLAUDE.md rule), then the 20-video run that closes M3, then merge `m1-audit`/`m3-reencode` into `main`. Polish pass later (strip explanatory subtext). Earlier list: then UI polish (later), filters (age/size/resolution) and a results report; preview reuses its download for the real run (today it downloads twice). Then decide when the guard may be lifted for the real library (release decision).
+- **Trial album set up 2026-12-04 (author OK'd):** the guard also allows videos the author puts in a "Reclaim Trial" album (≤ 25 originals) and their replacements; Shrink Videos lists them. CLAUDE.md and DEVELOPMENT.md updated.
+- **Next:** author fills "Reclaim Trial" with ~20 real videos (Time Machine backup first) and runs them; compare measured savings with the estimate (within 15% closes M3); then merge `m1-audit`/`m3-reencode` into `main`. Polish pass later (strip explanatory subtext). Earlier list: then UI polish (later), filters (age/size/resolution) and a results report; preview reuses its download for the real run (today it downloads twice). Then decide when the guard may be lifted for the real library (release decision).
 - **Open:** does turning off Photos' Hidden-album lock make hidden items visible to PhotoKit? (Affects the audit's hidden count.)
 - **Open questions:** Messages measures 148 GB vs Apple's 217 GB (~69 GB unexplained; does the iPhone's Messages history go back before 2019?). The author hasn't typed Apple's figures into the Overview yet.
 - **Dev tools:** spike modes in `Sources/Reclaim/SpikeView.swift` (`--spike` plus `--calibrate`, `--estimate`, `--index`, `--scan-photos`, `--scan-messages`, `--export`); reports go to `~/Library/Caches/Reclaim/spikes/`. Always launch with `open -n -F`. Tests: 44, run `swift test` with the scratch path from CLAUDE.md (video tests take ~10 s).

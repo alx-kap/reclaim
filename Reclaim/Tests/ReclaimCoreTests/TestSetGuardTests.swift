@@ -19,3 +19,16 @@ import Testing
     try r.remove(["x"])
     #expect(try r.load().map(\.localIdentifier) == ["y"])
 }
+
+@Test func guardAllowsTrialAlbumMembersButNothingElse() {
+    // a: registered test copy in the test album; t: in the trial album; x: neither.
+    let v = TestSetGuard.violations(["a", "t", "x"], albumMembers: ["a"], registered: ["a"], trialMembers: ["t"])
+    #expect(v == ["x"])
+    // A registered item outside both albums is refused.
+    #expect(TestSetGuard.violations(["r"], albumMembers: [], registered: ["r"], trialMembers: []) == ["r"])
+}
+
+@Test func trialLimitCountsOriginalsNotReplacements() {
+    let members: Set = ["o1", "o2", "r1", "r2"]
+    #expect(TestSetGuard.trialOriginals(members, replacements: ["r1", "r2"]) == ["o1", "o2"])
+}

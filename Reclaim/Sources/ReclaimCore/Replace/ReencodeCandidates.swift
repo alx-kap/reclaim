@@ -26,7 +26,7 @@ public struct VideoCandidate: Sendable, Identifiable, Hashable {
 }
 
 public enum ReencodeCandidates {
-    /// Where candidates come from. During development only the guarded test set
+    /// Where candidates come from: the guarded test set and the author's trial album
     /// (CLAUDE.md → Safety rules); the whole library is a release decision for the author.
     public enum Scope: Sendable { case testSet }
 
@@ -35,11 +35,18 @@ public enum ReencodeCandidates {
         let registered = Set(try registry.load().map(\.localIdentifier))
         let replacements = Set(try journal.items().compactMap(\.newID))
         var members: [PHAsset] = []
+        var seen = Set<String>()
         let opts = PHFetchOptions()
         opts.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
         for album in TestSetGuard.userAlbums(titled: TestSetGuard.albumTitle) {
             PHAsset.fetchAssets(in: album, options: opts).enumerateObjects { a, _, _ in
-                if registered.contains(a.localIdentifier) { members.append(a) }
+                if registered.contains(a.localIdentifier), seen.insert(a.localIdentifier).inserted { members.append(a) }
+            }
+        }
+        // The author's trial album: every video in it (they chose them), plus our replacements.
+        for album in TestSetGuard.userAlbums(titled: TestSetGuard.trialAlbumTitle) {
+            PHAsset.fetchAssets(in: album, options: opts).enumerateObjects { a, _, _ in
+                if a.mediaType == .video, seen.insert(a.localIdentifier).inserted { members.append(a) }
             }
         }
         let engine = ReplaceEngine(journal: journal, registry: registry)
