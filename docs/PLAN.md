@@ -6,7 +6,7 @@ _Created 2026-12-03 from the planning conversation and competitor research (`doc
 - [x] **M0 — Project scaffold** (2026-12-03): Swift package (`ReclaimCore` + `Reclaim` app + tests), `build.sh`, Info.plist, docs.
 - [ ] **M1 — Read-only storage audit** ← **in progress** (branch `m1-audit`)
   - [x] Spikes S1–S4 (2026-12-03) — findings in ARCHITECTURE.md → Verified. Photos 430.7 GB measured (Apple ≈400); Messages 148 GB (`total_bytes`, which turned out to include Live Photo videos) vs Apple's 217 GB (69 GB gap open). Video dominates both: 357 GB in Photos, 94 GB in Messages.
-  - [x] 1 PhotoScanner (2026-12-03: `AssetRecord`/`ResourceRecord` model, batched `AsyncThrowingStream` scan with progress, cancellation and a user-album map; verified on the real library) · [x] 2 MessagesScanner (2026-12-03: snapshot → `AttachmentRecord`/`ConversationRecord`, on-disk check, Live Photo video and local-copy bytes, per-chat totals; fixture-tested; 5.5 s on the real data) · [x] 3 IndexStore (2026-12-03: SQLite cache + `AuditIndexer`; Photos incremental via persistent change tokens, Messages full rescan by design; cache loads in 0.04 s) · [ ] 4 SavingsEstimator · [ ] 5 UI · [ ] 6 Export
+  - [x] 1 PhotoScanner (2026-12-03: `AssetRecord`/`ResourceRecord` model, batched `AsyncThrowingStream` scan with progress, cancellation and a user-album map; verified on the real library) · [x] 2 MessagesScanner (2026-12-03: snapshot → `AttachmentRecord`/`ConversationRecord`, on-disk check, Live Photo video and local-copy bytes, per-chat totals; fixture-tested; 5.5 s on the real data) · [x] 3 IndexStore (2026-12-03: SQLite cache + `AuditIndexer`; Photos incremental via persistent change tokens, Messages full rescan by design; cache loads in 0.04 s) · [x] 4 SavingsEstimator (2026-12-03: 8 levers with formulas and exclusions, Photos/Messages breakdowns; biggest: video re-encode ~231 GB, Messages large videos ~86 GB) · [ ] 5 UI · [ ] 6 Export
 - [ ] M2 — Messages toolkit
 - [ ] M3 — Replace engine + video re-encoder
 - [ ] M4 — Best shot: bursts & similar photos
@@ -25,6 +25,7 @@ _Append one line per work session: date, what was done, what's next, open questi
 - 2026-12-03 — M1 task 1 PhotoScanner done and checked against S1 on the real library (`--spike --scan-photos`). Next: task 2 MessagesScanner.
 - 2026-12-03 — M1 task 2 MessagesScanner done. Correction to S2: `total_bytes` already includes Live Photo videos; the extra `.mov` files are local copies (21.7 GB). Messages gap vs Apple is therefore ~69 GB, not 25–35. Next: task 3 IndexStore.
 - 2026-12-03 — M1 task 3 IndexStore + AuditIndexer done; checked on real data (full 25.6 s, cache 0.04 s, no-change incremental 0.09 s). Messages stays a full rescan (deletions). Next: task 4 SavingsEstimator.
+- 2026-12-03 — M1 task 4 SavingsEstimator + breakdowns done. Biggest levers: video re-encode ~231 GB (M3, needs bitrate calibration), Messages: 86 GB in large videos / 121 GB older than a year (M2). Unknown sizes are all Shared Album items. Next: task 5 UI (onboarding, Overview, Photos, Messages tabs).
 
 ---
 
@@ -170,7 +171,7 @@ README with screenshots, GitHub Pages site (`docs/` is used for project docs —
 ## 6. Open questions
 - ~~Exact chat.db behavior for non-downloaded attachments (S2).~~ Answered: they keep `total_bytes`.
 - Messages: ~69 GB between `total_bytes` (148 GB) and Apple's 217 GB. Ask: does Messages history on the iPhone go back before 2019?
-- Photos: 2,703 iCloud-only resources report `fileSize` 0 — how to estimate them.
+- ~~Photos: 2,703 iCloud-only resources report `fileSize` 0.~~ All are Shared Album items; own library sizes are complete.
 - Can PhotoKit tell when a shared album was created (for M8)? Probably not.
 - Are captions/titles writable reliably via Photos AppleScript on macOS 27? osxphotos says AppleScript metadata writes are unreliable — test in M4.
 - Do legacy (pre-27) shared albums stay exempt after the owner upgrades? Apple doesn't say.

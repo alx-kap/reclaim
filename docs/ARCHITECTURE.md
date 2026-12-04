@@ -25,7 +25,7 @@ Persistent data lives in `~/Library/Application Support/Reclaim/` (`index.sqlite
 - Access: `PHPhotoLibrary.requestAuthorization(for: .readWrite)`. PhotoKit only sees the **System Photo Library**.
 - Enumerate: `PHAsset.fetchAssets(with: options)` with `includeAllBurstAssets = true`, `includeHiddenAssets = true`. Set `includeAssetSourceTypes = [.typeUserLibrary, .typeCloudShared, .typeiTunesSynced]` explicitly: the default leaves out Shared Album (`.typeCloudShared`) items. Count and report Shared Album items separately (see Verified, S1). How Shared *Library* items show up is still unknown (none seen on this Mac).
 - Per-asset resources: `PHAssetResource.assetResources(for:)` → `.type` (`.photo`, `.video`, `.pairedVideo` (Live Photo), `.fullSizePhoto`/`.fullSizeVideo` (edited renders), `.alternatePhoto` (RAW+JPEG), `.adjustmentData`, …), `uniformTypeIdentifier`, `originalFilename`.
-- Size: `resource.value(forKey: "fileSize")` — undocumented KVC key, wrapped in `ResourceSize.bytes(of:)`. Works for iCloud-only originals; a few iCloud-only resources report 0 (see Verified, S1), so treat 0 as "unknown", not "empty".
+- Size: `resource.value(forKey: "fileSize")` — undocumented KVC key, wrapped in `ResourceSize.bytes(of:)`. Works for iCloud-only originals of the own library; Shared Album resources often report 0 (see Verified, S1), so treat 0 as "unknown", not "empty".
 - On this Mac or not: undocumented `isLocallyAvailable` getter (KVC key `locallyAvailable`), wrapped in `ResourceSize.isLocal(_:)`. Also present: `isInCloud`, `dataSize`.
 - Useful properties: `mediaType`, `mediaSubtypes` (`.photoLive`, `.photoScreenshot`, `.photoHDR`, `.videoHighFrameRate` (slo-mo), `.videoTimelapse`, `.videoCinematic`, `.spatialMedia`), `burstIdentifier`, `representsBurst`, `burstSelectionTypes` (`.autoPick`, `.userPick`), `isFavorite`, `isHidden`, `hasAdjustments`, `creationDate`, `location`, `pixelWidth/Height`, `duration`, `sourceType`.
 - Album membership: `PHAssetCollection.fetchAssetCollectionsContainingAsset(_:with: .album, options:)` — expensive per asset; for the scan, instead iterate user albums once and build an asset→albums map.
@@ -145,7 +145,7 @@ _(macOS 27.2.1, Xcode 27.0, Swift 6.4 — add findings with dates)_
 **S1 — PhotoKit sizes (2026-12-03, real library)**
 - Counts: 19,317 with default options; 19,323 with `includeAllBurstAssets` + `includeHiddenAssets` (+6 burst frames, 0 hidden); 21,178 when `includeAssetSourceTypes` also adds `.typeCloudShared` (+1,855 Shared Album items, 3.46 GB). No `.typeiTunesSynced` items.
 - Speed: `fetchAssets` is lazy (~0 s). Walking every asset's `assetResources` + `fileSize` + `isLocallyAvailable` takes **~26 s for 21k assets (~800 assets/s)**, single thread. Fine for a full scan; incremental rescans are still worth it.
-- `fileSize` is present on every resource (40,086), **including iCloud-only originals** (325 GB of iCloud-only video has sizes). But 2,703 resources report 0 bytes (1,600 photo, 969 pairedVideo, 134 video), all of them iCloud-only. Treat 0 as unknown and estimate it (e.g. from pixel size or duration), flagged in the UI.
+- `fileSize` is present on every resource (40,086), **including iCloud-only originals** (325 GB of iCloud-only video has sizes). 2,703 resources report 0 bytes (1,600 photo, 969 pairedVideo, 134 video): all of them iCloud-only, and **all of them in Shared Album items** (found 2026-12-03 from the index). Every resource of the user's own library has a size. Treat 0 as unknown; Shared Album totals are therefore a lower bound.
 - Library total: own library (`.typeUserLibrary`) **430.7 GB** across all resources vs Apple's ≈400 GB (+8%, within the 10% target). Includes edited renders (`fullSize*`, 17.7 GB) and before any estimate for the 0-byte resources. Shared Album items: 3.46 GB.
 - Split: video 356.5 GB (2,549 items; the `.video` resource alone is 344.7 GB, 93% of it iCloud-only), images 77.6 GB. Live Photo paired videos 35.6 GB. Edited items 2,948.
 - Subtypes: Live 10,434 (57.7 GB incl. stills), Cinematic 63 (6.7 GB), slo-mo 41 (2.0 GB), screen recordings 18 (1.6 GB), screenshots 343 (1.0 GB), spatial 2. Only 8 burst frames and no RAW to speak of (4 `alternatePhoto`), so M4 bursts and M6 RAW are small levers here.
@@ -156,6 +156,21 @@ _(macOS 27.2.1, Xcode 27.0, Swift 6.4 — add findings with dates)_
 - User-album map: 52 regular albums (folders included) walked in 0.1 s; 2,113 assets in ≥ 1 album, 208 in ≥ 2. Assets protected from auto-selection (favorite/hidden/edited/in an album): 5,026.
 - Cancellation: breaking out after the first batch stops the scan within ~0.8 s.
 - Resource kinds 16 and 110 are undocumented; kept as `.other(raw)`.
+
+**SavingsEstimator (M1 task 4, 2026-12-03)** — on the cached index, own library only:
+| Lever | Estimate | From | Main exclusions |
+|---|---|---|---|
+| Re-encode videos (M3) | ~231 GB | 1,421 videos, 316 GB | edited 78 (19.1 GB), Cinematic 63 (6.7 GB), < 20 MB 702 (6.0 GB), already efficient 77, slo-mo 41 |
+| Keep Messages 1 year (M2) | ~121 GB | 33,459 attachments | deletes texts too |
+| Large Messages videos ≥ 10 MB (M2) | ~86 GB | 1,554 videos | |
+| Live Photos → stills (M6) | ~33 GB | 8,953 | edited 347, favorites 108 |
+| JPEG → HEIC (M6) | ~1.8 GB | 2,010 | |
+| Screenshots (M5) | ~0.75 GB | 271 | protected 72 |
+| RAW → HEIC (M6) | ~0.09 GB | 5 | |
+| Burst frames (M4) | ~0.02 GB | 6 | |
+- The video estimate (73% of the candidates' bytes) rests on the unverified bitrate table and a 60 fps assumption (PhotoKit has no frame rate). M3's sample encodes must calibrate it before it is trusted.
+- Levers overlap (e.g. a Messages video can be both "large" and "older than a year"); the UI must not add them up.
+- Photos by year: 2025 is the biggest year (105.7 GB), then 2023 (70.8 GB). 375 MB is dated 1947 (scans with wrong dates).
 
 **IndexStore (M1 task 3, 2026-12-03)**
 - Real data: full Photos scan into the index 25.6 s; Messages scan + store 5.4 s; loading everything back from the cache 0.04 s (21,178 assets, 40,971 attachments, 2,081 chats); totals identical to the scans. `index.sqlite` is 21.7 MB.

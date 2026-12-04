@@ -15,11 +15,3 @@ public final class SpikeReport: @unchecked Sendable {
         return String(format: "%.2f s", s)
     }
 }
-
-/// Count + bytes accumulator.
-struct Tally {
-    var count = 0
-    var bytes: Int64 = 0
-    mutating func add(_ b: Int64) { count += 1; bytes += b }
-    var text: String { "\(count) items, \(ByteFormat.string(bytes))" }
-}
