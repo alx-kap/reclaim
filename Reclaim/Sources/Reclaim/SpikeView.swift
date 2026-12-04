@@ -32,6 +32,26 @@ struct SpikeView: View {
         r.add("# Reclaim spike report \(Date().formatted(.iso8601))")
         r.add("macOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
         let skipPhotos = CommandLine.arguments.contains("--no-photos")
+        if CommandLine.arguments.contains("--export") {
+            do {
+                let indexer = AuditIndexer(store: try IndexStore())
+                let p = try indexer.cachedPhotos(), m = try indexer.cachedMessages()
+                let input = AuditExport.Input(
+                    assets: p.assets, photos: PhotosBreakdown(assets: p.assets),
+                    messages: MessagesBreakdown(attachments: m.attachments, conversations: m.conversations),
+                    levers: SavingsEstimator().levers(assets: p.assets, attachments: m.attachments),
+                    appleFiguresGB: [("Photos", 400), ("Messages", 217)])
+                let dir = ReclaimPaths.caches.appending(path: "spikes/export-check")
+                try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                let folder = try AuditExport.write(input, to: dir) { $0.identifier }
+                r.add("Exported to \(folder.path)")
+            } catch {
+                r.add("Export failed: \(error)")
+            }
+            report = r.text
+            save(r)
+            return
+        }
         if CommandLine.arguments.contains("--estimate") {
             EstimateCheck.run(into: r)
             report = r.text

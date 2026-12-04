@@ -179,6 +179,19 @@ final class AuditModel {
         messagesBreakdown = attachments.isEmpty && conversations.isEmpty ? nil : mb
     }
 
+    // MARK: Export
+
+    /// Writes the audit into a new folder inside `parent` and returns it.
+    func export(to parent: URL) throws -> URL {
+        let f = appleFigures
+        let figures: [(String, Double)] = [("Photos", f.photosGB), ("Messages", f.messagesGB), ("Backups", f.backupsGB),
+                                           ("Everything else", f.otherGB), ("Plan", f.planGB)]
+            .compactMap { name, v in v.map { (name, $0) } }
+        let input = AuditExport.Input(assets: photos?.assets ?? [], photos: photosBreakdown, messages: messagesBreakdown,
+                                      levers: levers, appleFiguresGB: figures)
+        return try AuditExport.write(input, to: parent) { self.title(for: $0) }
+    }
+
     // MARK: Names
 
     /// Conversation title: its own name, else contact names (or handles) of the participants.

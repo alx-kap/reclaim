@@ -4,6 +4,17 @@ import Foundation
 public struct AttachmentRecord: Sendable, Hashable, Codable {
     public enum Kind: String, Sendable, Codable, CaseIterable {
         case image, video, audio, sticker, linkPreview, other
+
+        public var displayName: String {
+            switch self {
+            case .image: "Photos"
+            case .video: "Videos"
+            case .audio: "Audio"
+            case .sticker: "Stickers"
+            case .linkPreview: "Link previews"
+            case .other: "Files and other"
+            }
+        }
     }
 
     public var rowID: Int64

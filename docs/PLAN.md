@@ -4,11 +4,11 @@ _Created 2026-12-03 from the planning conversation and competitor research (`doc
 
 ## Status
 - [x] **M0 — Project scaffold** (2026-12-03): Swift package (`ReclaimCore` + `Reclaim` app + tests), `build.sh`, Info.plist, docs.
-- [ ] **M1 — Read-only storage audit** ← **in progress** (branch `m1-audit`)
+- [x] **M1 — Read-only storage audit** (2026-12-03, branch `m1-audit`, not merged)
   - [x] Spikes S1–S4 (2026-12-03) — findings in ARCHITECTURE.md → Verified. Photos 430.7 GB measured (Apple ≈400); Messages 148 GB (`total_bytes`, which turned out to include Live Photo videos) vs Apple's 217 GB (69 GB gap open). Video dominates both: 357 GB in Photos, 94 GB in Messages.
-  - [x] 1 PhotoScanner (2026-12-03: `AssetRecord`/`ResourceRecord` model, batched `AsyncThrowingStream` scan with progress, cancellation and a user-album map; verified on the real library) · [x] 2 MessagesScanner (2026-12-03: snapshot → `AttachmentRecord`/`ConversationRecord`, on-disk check, Live Photo video and local-copy bytes, per-chat totals; fixture-tested; 5.5 s on the real data) · [x] 3 IndexStore (2026-12-03: SQLite cache + `AuditIndexer`; Photos incremental via persistent change tokens, Messages full rescan by design; cache loads in 0.04 s) · [x] 4 SavingsEstimator (2026-12-03: 8 levers with formulas and exclusions, Photos/Messages breakdowns; biggest: video re-encode ~231 GB, Messages large videos ~86 GB) · [x] 5 UI (2026-12-03: onboarding with the three permissions, Overview with Apple figures vs measured and ranked levers, Photos tab with types/years/largest 200 + detail, Messages tab with types/years/conversation table + largest attachments; checked on the real data) · [ ] 6 Export
+  - [x] 1 PhotoScanner (2026-12-03: `AssetRecord`/`ResourceRecord` model, batched `AsyncThrowingStream` scan with progress, cancellation and a user-album map; verified on the real library) · [x] 2 MessagesScanner (2026-12-03: snapshot → `AttachmentRecord`/`ConversationRecord`, on-disk check, Live Photo video and local-copy bytes, per-chat totals; fixture-tested; 5.5 s on the real data) · [x] 3 IndexStore (2026-12-03: SQLite cache + `AuditIndexer`; Photos incremental via persistent change tokens, Messages full rescan by design; cache loads in 0.04 s) · [x] 4 SavingsEstimator (2026-12-03: 8 levers with formulas and exclusions, Photos/Messages breakdowns; biggest: video re-encode ~231 GB, Messages large videos ~86 GB) · [x] 5 UI (2026-12-03: onboarding with the three permissions, Overview with Apple figures vs measured and ranked levers, Photos tab with types/years/largest 200 + detail, Messages tab with types/years/conversation table + largest attachments; checked on the real data) · [x] 6 Export (summary.md shareable without names; levers/photos/conversations CSV)
+- [ ] **M3 — Replace engine + video re-encoder** ← **next** (decided 2026-12-03 from the M1 numbers: ~231 GB estimated, keeps every item)
 - [ ] M2 — Messages toolkit
-- [ ] M3 — Replace engine + video re-encoder
 - [ ] M4 — Best shot: bursts & similar photos
 - [ ] M5 — Clutter categories & quick triage
 - [ ] M6 — Photo conversions (Live → still, RAW → HEIC, JPEG → HEIC)
@@ -16,7 +16,7 @@ _Created 2026-12-03 from the planning conversation and competitor research (`doc
 - [ ] M8 — iCloud quota helpers (Shared Album audit, whole-quota checklist)
 - [ ] M9 — Public release
 
-M2 and M3 may swap: whichever the M1 audit shows will free more space goes first.
+M2 and M3 were swapped after the M1 audit (2026-12-03): video re-encode is the largest lever (~231 GB of 431 GB Photos) and deletes nothing; Messages levers (86 GB large videos, 121 GB older than a year) all need the user to delete in Messages.
 
 ### Session log
 _Append one line per work session: date, what was done, what's next, open questions._
@@ -27,6 +27,7 @@ _Append one line per work session: date, what was done, what's next, open questi
 - 2026-12-03 — M1 task 3 IndexStore + AuditIndexer done; checked on real data (full 25.6 s, cache 0.04 s, no-change incremental 0.09 s). Messages stays a full rescan (deletions). Next: task 4 SavingsEstimator.
 - 2026-12-03 — M1 task 4 SavingsEstimator + breakdowns done. Biggest levers: video re-encode ~231 GB (M3, needs bitrate calibration), Messages: 86 GB in large videos / 121 GB older than a year (M2). Unknown sizes are all Shared Album items. Next: task 5 UI (onboarding, Overview, Photos, Messages tabs).
 - 2026-12-03 — M1 task 5 UI done; the Overview shows real numbers from the cache instantly and refreshes in the background. Checked in the real app. Next: task 6 export (Markdown/CSV), then decide M2 vs M3 with the author. Open: Apple's figures still to be typed in to compare.
+- 2026-12-03 — M1 task 6 export done; **M1 complete.** Author chose **M3 next**. Next: M3 step 1 — sample encodes on real videos (read-only: originals downloaded to the cache, encoded to temp, nothing written to Photos) to calibrate the bitrate table; then the replace engine, tested only in the separate "Reclaim Test" macOS account (DEVELOPMENT.md).
 
 ---
 

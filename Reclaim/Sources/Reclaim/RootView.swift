@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import ReclaimCore
 
@@ -46,6 +47,11 @@ struct MainView: View {
         .onAppear { model.start() }
         .toolbar {
             ToolbarItem {
+                Button { exportAudit() } label: { Label("Export…", systemImage: "square.and.arrow.up") }
+                    .help("Save the audit as Markdown and CSV files")
+                    .disabled(model.photosBreakdown == nil && model.messagesBreakdown == nil)
+            }
+            ToolbarItem {
                 Button {
                     model.refreshPermissions()
                     model.rescanPhotos()
@@ -54,6 +60,26 @@ struct MainView: View {
                 .help("Check Photos and Messages again")
                 .disabled(model.photosScan.isRunning || model.messagesScan.isRunning)
             }
+        }
+    }
+}
+
+extension MainView {
+    /// Asks for a folder, writes the audit there and shows it in Finder.
+    func exportAudit() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Export Here"
+        panel.message = "summary.md has totals only (no names), for sharing. The CSV files are for you: conversations.csv includes names."
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let folder = try model.export(to: url)
+            NSWorkspace.shared.activateFileViewerSelecting([folder])
+        } catch {
+            let alert = NSAlert(error: error)
+            alert.runModal()
         }
     }
 }

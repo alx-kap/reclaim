@@ -73,16 +73,7 @@ struct MessagesView: View {
     }
 }
 
-func kindName(_ k: AttachmentRecord.Kind) -> String {
-    switch k {
-    case .image: "Photos"
-    case .video: "Videos"
-    case .audio: "Audio"
-    case .sticker: "Stickers"
-    case .linkPreview: "Link previews"
-    case .other: "Files and other"
-    }
-}
+func kindName(_ k: AttachmentRecord.Kind) -> String { k.displayName }
 
 struct ConversationTable: View {
     @Environment(AuditModel.self) private var model
