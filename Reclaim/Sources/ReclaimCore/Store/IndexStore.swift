@@ -32,7 +32,7 @@ public final class IndexStore: @unchecked Sendable {
     // MARK: Meta
 
     public enum MetaKey: String {
-        case photosChangeToken, photosScannedAt, messagesScannedAt, messagesMaxRowID, messagesMessageCount
+        case photosChangeToken, photosScannedAt, messagesScannedAt, messagesMaxRowID, messagesMessageCount, messagesDayCounts
     }
 
     public func setMeta(_ key: MetaKey, _ value: Data?) throws {

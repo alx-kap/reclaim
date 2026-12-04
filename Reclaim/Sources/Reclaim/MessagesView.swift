@@ -62,6 +62,7 @@ struct MessagesView: View {
                             .frame(height: 180)
                         }
                     }
+                    KeepMessagesCard()
                 }
                 .padding(24)
             }
@@ -73,6 +74,36 @@ struct MessagesView: View {
 }
 
 func kindName(_ k: AttachmentRecord.Kind) -> String { k.displayName }
+
+/// What Messages' own "Keep messages" setting would remove. Information only.
+struct KeepMessagesCard: View {
+    @Environment(AuditModel.self) private var model
+    @State private var period: KeepMessages.Period = .oneYear
+
+    var body: some View {
+        let e = KeepMessages.estimate(period, attachments: model.messages?.attachments ?? [],
+                                      messageDayCounts: model.messages?.messageDayCounts ?? [:],
+                                      inPhotos: Set(model.photoMatches.keys))
+        let hasDays = !(model.messages?.messageDayCounts.isEmpty ?? true)
+        Card(title: "Keep Messages") {
+            VStack(alignment: .leading, spacing: 10) {
+                Picker("Keep messages for", selection: $period) {
+                    ForEach(KeepMessages.Period.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .frame(maxWidth: 260)
+                HStack(spacing: 12) {
+                    StatTile(label: "Would remove", value: bytes(e.bytes), detail: "\(e.attachments.formatted()) attachments")
+                    StatTile(label: "Messages", value: hasDays ? e.messages.formatted() : "—", detail: "texts included")
+                    StatTile(label: "Already in Photos", value: bytes(e.bytesInPhotos), detail: "of what it removes")
+                }
+                Label("Set in Messages → Settings → General → Keep messages. It deletes texts too, on all your devices, and can't be undone.",
+                      systemImage: "exclamationmark.triangle")
+                    .font(.callout).foregroundStyle(.orange)
+            }
+        }
+    }
+}
 
 /// How much of Messages is already in the Photos library.
 struct InPhotosTile: View {
