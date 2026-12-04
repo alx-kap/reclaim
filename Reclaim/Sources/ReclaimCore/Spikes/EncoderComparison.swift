@@ -16,7 +16,7 @@ public enum EncoderComparison {
     public static let sweepQualities: [Double] = [0.45, 0.475, 0.50, 0.525, 0.55, 0.575]
 
     static func modes(_ qualities: [Double], baseline: Bool) -> [Mode] {
-        (baseline ? [Mode(name: "ABR table", settings: { .forVideo($0) })] : [])
+        (baseline ? [Mode(name: "ABR table", settings: { .legacyBitrate(for: $0) })] : [])
             + qualities.map { q in Mode(name: String(format: "CQ %.3f", q), settings: { _ in .init(quality: q) }) }
     }
 

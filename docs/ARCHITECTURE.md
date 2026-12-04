@@ -61,18 +61,17 @@ planned → downloaded → transformed → fileVerified → created → assetVer
 - Batches of N items (default 25 videos / 200 photos); temp files deleted after each batch so free disk needed ≈ one batch.
 
 ## Video re-encoding (M3)
-- Pipeline: `AVAssetReader` (decompressed video, passthrough audio where possible) → `AVAssetWriter` HEVC via VideoToolbox (hardware). Set `AVVideoAverageBitRateKey`, keep frame rate, keep color properties (`AVVideoColorPropertiesKey`), 10-bit for HDR (`kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange`). Copy `asset.metadata` (incl. `com.apple.quicktime.location.ISO6709`, `creationdate`, make/model). `AVAssetExportSession` with HEVC presets is a simpler fallback but gives no bitrate control.
-- Starting bitrate targets (HEVC, "Balanced") — **unverified starting points; tune on real samples, compare visually:**
+- Pipeline: `AVAssetReader` (decompressed video, passthrough audio where possible) → `AVAssetWriter` HEVC via VideoToolbox (hardware). Rate control is **constant quality** (`AVVideoQualityKey`, no bitrate key); keep frame rate, keep color properties (`AVVideoColorPropertiesKey`), 10-bit for HDR (`kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange`). Copy `asset.metadata` (incl. `com.apple.quicktime.location.ISO6709`, `creationdate`, make/model). Refuse outputs > 90% of the input.
+- **Presets** (`ReencodeProfile.Preset`, chosen by the author 2026-12-04 from the sweep in Verified). The user picks a batch default and can override each video:
 
-| Source | Target |
-|---|---|
-| 4K 60 fps | 18 Mbps |
-| 4K 24–30 fps | 12 Mbps |
-| 1080p 60 fps | 8 Mbps |
-| 1080p 24–30 fps | 5 Mbps |
-| 720p | 3 Mbps |
+| Preset | Quality | Measured mean ratio 4K / 1080p | Worst PSNR / SSIM (8 videos) |
+|---|---|---|---|
+| Small | 0.45 | 0.33 / 0.39 | 34.1 dB / 0.926 |
+| Balanced (default) | 0.50 | 0.41 / 0.49 | 35.9 dB / 0.943 |
+| High quality | 0.55 | 0.63 / 0.76 | 39.0 dB / 0.969 |
 
-  Typical iPhone originals are much higher (4K60 HEVC ≈ 40–50 Mbps, ~350–400 MB/min). "Visually lossless" ≈ ×1.6, "Small" ≈ ×0.6. Optional downscale 4K → 1080p for old videos.
+  Library-wide estimates use the mean ratios. Per-video estimates need a short sample encode, because single videos ranged from 0.12 to 0.93. The fixed-bitrate table (`BitrateTable`) is kept only as the spike baseline.
+- **4K and 1080p only.** 720p and SD are not re-encoded (visible loss in calibration; 673 videos but only ~10 GB in total).
 - Skip in v1: slo-mo, Cinematic, spatial, ProRes/Log, edited, < 20 MB, Shared Library items not owned.
 
 ## Messages (chat.db)

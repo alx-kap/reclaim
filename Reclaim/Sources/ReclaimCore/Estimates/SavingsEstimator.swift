@@ -6,14 +6,13 @@ import UniformTypeIdentifiers
 /// counts in two), so the UI must not add them up.
 public struct SavingsEstimator: Sendable {
     public struct Settings: Sendable {
-        public var preset: BitrateTable.Preset = .balanced
+        public var preset: ReencodeProfile.Preset = .balanced
         /// Videos smaller than this aren't worth re-encoding (PLAN.md → M3 skip list).
         public var minimumVideoBytes: Int64 = 20_000_000
         /// Output must be ≤ this fraction of the input, else the encoder refuses (ARCHITECTURE.md).
         public var maximumOutputRatio: Double = 0.9
         /// Above this, the video is probably ProRes or Log, which v1 skips.
         public var proResBitrate: Double = 200_000_000
-        public var audioBitrate: Double = 256_000
         public var rawSaving = 0.85
         public var jpegSaving = 0.45
         public var largeMessagesVideoBytes: Int64 = 10_000_000
@@ -38,7 +37,7 @@ public struct SavingsEstimator: Sendable {
     public func reencodeVideos(_ assets: [AssetRecord]) -> Lever {
         var lever = Lever(id: .reencodeVideos, kind: .nonDestructive, title: "Re-encode large videos", milestone: "M3",
                           estimatedBytes: 0, candidateBytes: 0, candidateCount: 0,
-                          formula: "Per video: current size − (HEVC target for its resolution at 60 fps, \(settings.preset.rawValue) × duration + audio). Only when the result is ≤ \(Int(settings.maximumOutputRatio * 100))% of the original.",
+                          formula: "Per 4K/1080p video: current size × (1 − measured mean ratio for its resolution at \(settings.preset.title), e.g. 4K \(Int(((settings.preset.expectedRatio(.uhd4K) ?? 0) * 100).rounded()))%). Videos that wouldn't get below \(Int(settings.maximumOutputRatio * 100))% are skipped when encoding.",
                           excluded: [:])
         for a in assets where a.mediaKind == .video {
             let videoResources = a.resources.filter { $0.kind == .video }
@@ -50,16 +49,14 @@ public struct SavingsEstimator: Sendable {
                 a.hasAdjustments ? "edited" :
                 (videoResources.isEmpty || videoResources.contains { $0.bytes == nil }) ? "size unknown" :
                 a.duration <= 0 ? "no duration" :
+                !ReencodeProfile.Resolution(width: a.pixelWidth, height: a.pixelHeight).isSupported ? "720p or lower" :
                 original < settings.minimumVideoBytes ? "under \(settings.minimumVideoBytes / 1_000_000) MB" :
                 Double(original) * 8 / a.duration > settings.proResBitrate ? "likely ProRes/Log" : nil
             if let reason { lever.excluded[reason, default: .init()].add(a.knownBytes); continue }
 
-            let target = BitrateTable.target(.init(width: a.pixelWidth, height: a.pixelHeight), preset: settings.preset)
-            let output = Int64(((target + settings.audioBitrate) * a.duration / 8).rounded(.up))
-            guard Double(output) <= Double(original) * settings.maximumOutputRatio else {
-                lever.excluded["already efficient", default: .init()].add(original)
-                continue
-            }
+            let resolution = ReencodeProfile.Resolution(width: a.pixelWidth, height: a.pixelHeight)
+            let ratio = settings.preset.expectedRatio(resolution) ?? 1
+            let output = Int64((Double(original) * ratio).rounded(.up))
             lever.candidateCount += 1
             lever.candidateBytes += original
             lever.estimatedBytes += original - output

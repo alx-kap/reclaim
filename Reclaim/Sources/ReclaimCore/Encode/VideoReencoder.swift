@@ -29,10 +29,12 @@ public enum VideoReencoder {
             return nil
         }
 
-        /// Bitrate from the table for this file's resolution and real frame rate.
-        public static func forVideo(_ info: VideoInfo, preset: BitrateTable.Preset = .balanced) -> Settings {
-            Settings(videoBitrate: BitrateTable.target(.init(width: info.width, height: info.height),
-                                                       fps: info.frameRate, preset: preset))
+        /// Constant quality for a preset.
+        public init(preset: ReencodeProfile.Preset) { self.init(quality: preset.quality) }
+
+        /// Legacy fixed bitrate for this file's resolution and real frame rate (spike baseline only).
+        public static func legacyBitrate(for info: VideoInfo) -> Settings {
+            Settings(videoBitrate: BitrateTable.target(.init(width: info.width, height: info.height), fps: info.frameRate))
         }
     }
 

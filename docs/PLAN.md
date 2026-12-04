@@ -13,7 +13,7 @@ _Created 2026-12-03 from the planning conversation and competitor research (`doc
   - [x] Encoder comparison (2026-12-04): constant quality beats the fixed-bitrate table on size *and* quality; parallel encodes don't help (ARCHITECTURE.md → Verified)
   - [x] Decision (author, 2026-12-04): **no 720p** (or SD) re-encoding; **quality picked per video** (batch default + per-video override)
   - [x] Finer CQ sweep 0.45–0.575 (2026-12-04): ~210 / 184 / 140 / 116 / 93 GB; values are quantized (0.475 = 0.50)
-  - [ ] Author picks preset levels (proposed Small 0.45 · Balanced 0.50 · High 0.55); switch estimator/encoder from the table to CQ; drop 720p/SD
+  - [x] Presets confirmed and wired (2026-12-04): Small 0.45 · Balanced 0.50 · High 0.55 (`ReencodeProfile`); estimator uses measured ratios, 4K/1080p only → **~184 GB** (Balanced) from 1,406 videos
   - [ ] Check what the dropped `meta` tracks / Dolby Vision mean for Photos
   - [ ] Replace engine + journal (test account only) · [ ] UI
 - [ ] M2 — Messages toolkit
@@ -29,8 +29,8 @@ M2 and M3 were swapped after the M1 audit (2026-12-03): video re-encode is the l
 ### Resume here (updated 2026-12-03, end of session)
 - **Branches:** `m1-audit` = M1 complete (not merged into `main`, nothing pushed). `m3-reencode` (branched from `m1-audit`) = current work. Working tree clean.
 - **Decided 2026-12-04:** no 720p/SD re-encoding; quality chosen per video. Constant quality (`VideoReencoder.Settings(quality:)`) replaces the bitrate table (comparison in ARCHITECTURE.md → Verified).
-- **Waiting on the author:** confirm presets (proposed Small 0.45 ≈ 210 GB, Balanced 0.50 ≈ 184 GB, High 0.55 ≈ 116 GB) from the stills in `~/Library/Caches/Reclaim/calibration/compare/` (`sample-N-CQ-0.450.png` etc.; left = original).
-- **Next step:** set the presets, switch `SavingsEstimator` + `forVideo` to CQ with per-video estimates from a short sample encode, and drop 720p/SD from the candidates.
+- **Done 2026-12-04:** presets Small 0.45 / Balanced 0.50 / High 0.55 in `Encode/ReencodeProfile.swift`; `VideoReencoder.Settings(preset:)`; estimator → ~184 GB (Balanced). Per-video sample-encode estimates are still to do (belongs with the M3 UI).
+- **Next step:** find out what the dropped `meta` tracks and Dolby Vision metadata mean for Photos.
 - **Then:** find out what the dropped `meta` tracks and Dolby Vision metadata mean for Photos; then the replace engine + journal, which needs the separate "Reclaim Test" macOS account (DEVELOPMENT.md) — ask the author to create it first.
 - **Open questions:** Messages measures 148 GB vs Apple's 217 GB (~69 GB unexplained; does the iPhone's Messages history go back before 2019?). The author hasn't typed Apple's figures into the Overview yet.
 - **Dev tools:** spike modes in `Sources/Reclaim/SpikeView.swift` (`--spike` plus `--calibrate`, `--estimate`, `--index`, `--scan-photos`, `--scan-messages`, `--export`); reports go to `~/Library/Caches/Reclaim/spikes/`. Always launch with `open -n -F`. Tests: 44, run `swift test` with the scratch path from CLAUDE.md (video tests take ~10 s).
@@ -47,7 +47,7 @@ _Append one line per work session: date, what was done, what's next, open questi
 - 2026-12-03 — M1 task 6 export done; **M1 complete.** Author chose **M3 next**. Next: M3 step 1 — sample encodes on real videos (read-only: originals downloaded to the cache, encoded to temp, nothing written to Photos) to calibrate the bitrate table; then the replace engine, tested only in the separate "Reclaim Test" macOS account (DEVELOPMENT.md).
 
 - 2026-12-03 — M3 started on `m3-reencode`: downloader, probe, HEVC encoder, PSNR check (44 tests). First calibration on 13 real videos: ~207 GB projected; 720p60 HDR quality too low at 3 Mbps; Dolby Vision and timed-metadata tracks are dropped. Next: tune targets with a source-relative floor and re-run; check the dropped tracks.
-- 2026-12-04 — Author: skip 720p/SD; quality picked per video. Added constant-quality mode + SSIM (46 tests); comparison on 8 4K/1080p videos: CQ 0.45 smaller (0.31) and better (worst 34 dB) than the table (0.35, worst 28 dB); CQ 0.55 ≈ 116 GB at worst 39 dB; ≥ 0.65 doesn't shrink. Parallel encodes: no gain. Finer sweep: 0.45 ≈ 210 GB (worst 34 dB), 0.50 ≈ 184 GB (36 dB), 0.55 ≈ 116 GB (39 dB); quality values are quantized. Next: author confirms presets, switch estimator/encoder to CQ.
+- 2026-12-04 — Author: skip 720p/SD; quality picked per video. Added constant-quality mode + SSIM (46 tests); comparison on 8 4K/1080p videos: CQ 0.45 smaller (0.31) and better (worst 34 dB) than the table (0.35, worst 28 dB); CQ 0.55 ≈ 116 GB at worst 39 dB; ≥ 0.65 doesn't shrink. Parallel encodes: no gain. Finer sweep: 0.45 ≈ 210 GB (worst 34 dB), 0.50 ≈ 184 GB (36 dB), 0.55 ≈ 116 GB (39 dB); quality values are quantized. Author confirmed presets Small 0.45 / Balanced 0.50 / High 0.55; encoder + estimator switched (47 tests); estimate now ~184 GB from 1,406 4K/1080p videos. Next: dropped `meta` tracks / Dolby Vision.
 
 ---
 

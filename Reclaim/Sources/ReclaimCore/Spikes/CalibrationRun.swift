@@ -11,7 +11,7 @@ public enum CalibrationRun {
     }
 
     public static func run(into r: SpikeReport, perClass: Int = 4, status: @escaping @Sendable (String) -> Void) async {
-        r.section("M3 calibration — real videos, balanced preset")
+        r.section("M3 calibration — real videos, legacy bitrate table")
         let stills = ReclaimPaths.caches.appending(path: "calibration")
         try? FileManager.default.createDirectory(at: stills, withIntermediateDirectories: true)
         let estimator = SavingsEstimator()
@@ -63,7 +63,7 @@ public enum CalibrationRun {
                 let cls = BitrateTable.Resolution(width: info.width, height: info.height)
                 let result: VideoReencoder.Result
                 do {
-                    result = try await VideoReencoder.encode(src, to: out, settings: .forVideo(info)) { p in
+                    result = try await VideoReencoder.encode(src, to: out, settings: .legacyBitrate(for: info)) { p in
                         status("Video \(n + 1)/\(total): encoding \(Int(p * 100))%")
                     }
                 } catch VideoReencoder.EncodeError.notSmaller(let ratio) {

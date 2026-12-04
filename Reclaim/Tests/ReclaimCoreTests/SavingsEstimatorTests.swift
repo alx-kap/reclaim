@@ -34,7 +34,13 @@ private func photo(_ id: String, uti: String = "public.heic", bytes: Int64 = 3 *
     #expect(BitrateTable.Resolution(width: 640, height: 480) == .sd)
     #expect(BitrateTable.target(.uhd4K) == 18_000_000)                          // fps unknown → 60 fps target
     #expect(BitrateTable.target(.uhd4K, fps: 30) == 12_000_000)
-    #expect(BitrateTable.target(.hd1080, fps: 30, preset: .small) == 3_000_000)
+    #expect(ReencodeProfile.Resolution.uhd4K.isSupported && ReencodeProfile.Resolution.hd1080.isSupported)
+    #expect(!ReencodeProfile.Resolution.hd720.isSupported && !ReencodeProfile.Resolution.sd.isSupported)
+    for preset in ReencodeProfile.Preset.allCases {
+        #expect(preset.expectedRatio(.hd720) == nil)
+        #expect(preset.expectedRatio(.uhd4K)! < preset.expectedRatio(.hd1080)!)
+    }
+    #expect(ReencodeProfile.Preset.small.expectedRatio(.uhd4K)! < ReencodeProfile.Preset.high.expectedRatio(.uhd4K)!)
 }
 
 @Test func reencodeEstimateAndSkips() {
@@ -46,19 +52,20 @@ private func photo(_ id: String, uti: String = "public.heic", bytes: Int64 = 3 *
         video("edited", bytes: 400 * MB, seconds: 60, edited: true),
         video("small", bytes: 19 * MB, seconds: 10),
         video("prores", bytes: 1_000 * MB, seconds: 10),                    // 800 Mbps
-        video("efficient", bytes: 60 * MB, seconds: 60, w: 1920, h: 1080),  // target 61.92 MB > 54 MB
+        video("hd", bytes: 100 * MB, seconds: 60, w: 1920, h: 1080),
+        video("720p", bytes: 60 * MB, seconds: 60, w: 1280, h: 720),
         video("unknown", bytes: nil, seconds: 60),
     ])
-    // (18 Mbps + 256 kbps) × 60 s / 8 = 136.92 MB output
-    #expect(lever.candidateCount == 1)
-    #expect(lever.candidateBytes == 400 * MB)
-    #expect(lever.estimatedBytes == 400 * MB - 136_920_000)
+    // Balanced: 4K keeps 41%, 1080p keeps 49%.
+    #expect(lever.candidateCount == 2)
+    #expect(lever.candidateBytes == 500 * MB)
+    #expect(lever.estimatedBytes == (400 * MB - 164_000_000) + (100 * MB - 49_000_000))
     #expect(lever.excluded["slo-mo"]?.count == 1)
     #expect(lever.excluded["Cinematic"]?.count == 1)
     #expect(lever.excluded["edited"]?.count == 1)
     #expect(lever.excluded["under 20 MB"]?.count == 1)
     #expect(lever.excluded["likely ProRes/Log"]?.count == 1)
-    #expect(lever.excluded["already efficient"]?.bytes == 60 * MB)
+    #expect(lever.excluded["720p or lower"]?.bytes == 60 * MB)
     #expect(lever.excluded["size unknown"]?.count == 1)
     #expect(lever.kind == .nonDestructive)
 }

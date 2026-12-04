@@ -82,13 +82,20 @@ private func metadataValue(_ url: URL, _ key: AVMetadataKey) async throws -> Str
     #expect(!FileManager.default.fileExists(atPath: out.path))
 }
 
-@Test func settingsUseRealFrameRate() {
+@Test func presetsUseConstantQuality() {
+    #expect(VideoReencoder.Settings(preset: .small).rateControl == .constantQuality(0.45))
+    #expect(VideoReencoder.Settings(preset: .balanced).rateControl == .constantQuality(0.50))
+    #expect(VideoReencoder.Settings(preset: .high).rateControl == .constantQuality(0.55))
+    #expect(VideoReencoder.Settings(preset: .balanced).videoBitrate == nil)
+}
+
+@Test func legacyBitrateUsesRealFrameRate() {
     var info = VideoInfo(codec: "hvc1", width: 3840, height: 2160, frameRate: 29.97, duration: 10, videoBitrate: 40e6,
                          fileBytes: 0, colorPrimaries: nil, transferFunction: nil, yCbCrMatrix: nil, bitsPerComponent: nil,
                          hasDolbyVision: false, audioCodecs: [], otherTracks: [])
-    #expect(VideoReencoder.Settings.forVideo(info).videoBitrate == 12_000_000)
+    #expect(VideoReencoder.Settings.legacyBitrate(for: info).videoBitrate == 12_000_000)
     info.frameRate = 59.94
-    #expect(VideoReencoder.Settings.forVideo(info).videoBitrate == 18_000_000)
+    #expect(VideoReencoder.Settings.legacyBitrate(for: info).videoBitrate == 18_000_000)
 }
 
 @Test func constantQualityEncodesAndHigherQualityIsLarger() async throws {
