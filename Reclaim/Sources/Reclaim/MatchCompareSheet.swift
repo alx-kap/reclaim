@@ -9,7 +9,8 @@ struct MatchCompareSheet: View {
     let attachment: AttachmentRecord
     let match: PhotosMatcher.Match
 
-    @State private var players: (AVPlayer, AVPlayer)?
+    @State private var mine: AVPlayer?
+    @State private var theirs: AVPlayer?
     @State private var isPlaying = false
 
     private var asset: AssetRecord? { model.photos?.assets.first { $0.localIdentifier == match.assetID } }
@@ -19,11 +20,11 @@ struct MatchCompareSheet: View {
         VStack(spacing: 0) {
             HStack(spacing: 1) {
                 pane(title: "Messages", detail: messagesDetail) {
-                    if isVideo { if let p = players?.0 { PlayerView(player: p) } else { ProgressView() } }
+                    if isVideo { if let p = mine { PlayerView(player: p) } else { ProgressView() } }
                     else { MatchImage(source: .file(attachment.path ?? "")) }
                 }
                 pane(title: "Photos", detail: photosDetail) {
-                    if isVideo, let p = players?.1 { PlayerView(player: p) }
+                    if isVideo, let p = theirs { PlayerView(player: p) }
                     else { MatchImage(source: .asset(match.assetID)) }
                 }
             }
@@ -36,15 +37,15 @@ struct MatchCompareSheet: View {
                 Spacer()
                 if isVideo {
                     Button(isPlaying ? "Pause" : "Play", systemImage: isPlaying ? "pause.fill" : "play.fill", action: togglePlay)
-                        .disabled(players == nil)
+                        .disabled(mine == nil)
                 }
                 Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
             }
             .padding(12)
         }
-        .frame(minWidth: 860, idealWidth: 1100, minHeight: 520, idealHeight: 680)
+        .frame(minWidth: 1100, minHeight: 680)
         .task { await loadPlayers() }
-        .onDisappear { players?.0.pause(); players?.1.pause() }
+        .onDisappear { mine?.pause(); theirs?.pause() }
     }
 
     private func pane<Content: View>(title: String, detail: String, @ViewBuilder content: () -> Content) -> some View {
@@ -88,16 +89,24 @@ struct MatchCompareSheet: View {
     private func loadPlayers() async {
         guard isVideo, let path = attachment.path else { return }
         let left = AVPlayer(url: URL(fileURLWithPath: path))
-        left.isMuted = false
-        guard let asset = try? await PhotosVideo.asset(match.assetID) else { return }
+        await left.seek(to: .zero)            // shows the first frame before Play
+        mine = left
+        guard let asset = try? await PhotosVideo.asset(match.assetID, preview: true) else { return }
         let right = AVPlayer(playerItem: AVPlayerItem(asset: asset))
         right.isMuted = true
-        players = (left, right)
+        if let mine, isPlaying {
+            await right.seek(to: mine.currentTime())
+            right.play()
+        }
+        theirs = right
     }
 
     private func togglePlay() {
-        guard let (a, b) = players else { return }
-        if isPlaying { a.pause(); b.pause() } else { a.play(); b.play() }
+        if isPlaying { mine?.pause(); theirs?.pause() }
+        else {
+            if let mine, let theirs { theirs.seek(to: mine.currentTime()) }
+            mine?.play(); theirs?.play()
+        }
         isPlaying.toggle()
     }
 }
