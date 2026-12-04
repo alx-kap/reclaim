@@ -155,7 +155,7 @@ _(macOS 27.2.1, Xcode 27.0, Swift 6.4 — add findings with dates)_
 
 **S3 — Full Disk Access (2026-12-03)**
 - `FullDiskAccess.check()` (open chat.db `O_RDONLY`; EPERM/EACCES → denied) reports correctly. There is no system prompt for FDA: the user adds the app in System Settings; the app can only open the pane (`x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles`).
-- With the self-signed "Reclaim Dev" identity, FDA **persisted across three rebuilds**.
+- With the self-signed "Reclaim Dev" identity, FDA **persisted across two rebuilds**.
 
 **S4 — Contacts (2026-12-03)**
 - `CNContactStore` loads 126 contacts in ~0.1 s. Digit matching with a last-9-digits fallback resolves only 192 of 1,658 handles, but those handles carry **79.0 of 80.0 GB** of incoming attachment bytes — most unresolved handles are one-off senders. Good enough; no phone-number library needed.
