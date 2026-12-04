@@ -32,6 +32,21 @@ struct SpikeView: View {
         r.add("# Reclaim spike report \(Date().formatted(.iso8601))")
         r.add("macOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
         let skipPhotos = CommandLine.arguments.contains("--no-photos")
+        let args = CommandLine.arguments
+        if args.contains("--replace-test-set") || args.contains("--delete-replaced") || args.contains("--journal") {
+            _ = await PhotoScanner.requestAccess()
+            if args.contains("--delete-replaced") {
+                await ReplaceRun.deleteOriginals(into: r)
+            } else if args.contains("--journal") {
+                ReplaceRun.report(into: r)
+            } else {
+                let preset: ReencodeProfile.Preset = args.contains("--small") ? .small : args.contains("--high") ? .high : .balanced
+                await ReplaceRun.replace(into: r, preset: preset) { text in Task { @MainActor in status = text } }
+            }
+            report = r.text
+            save(r)
+            return
+        }
         if CommandLine.arguments.contains("--import-test-set") || CommandLine.arguments.contains("--remove-test-set")
             || CommandLine.arguments.contains("--check-test-set") {
             _ = await PhotoScanner.requestAccess()
