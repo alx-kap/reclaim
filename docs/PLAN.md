@@ -26,7 +26,7 @@ _Created 2026-12-03 from the planning conversation and competitor research (`doc
 
 M2 and M3 were swapped after the M1 audit (2026-12-03): video re-encode is the largest lever (~231 GB of 431 GB Photos) and deletes nothing; Messages levers (86 GB large videos, 121 GB older than a year) all need the user to delete in Messages.
 
-### Resume here (updated 2026-12-03, end of session)
+### Resume here (updated 2026-12-04)
 - **Branches:** `m1-audit` = M1 complete (not merged into `main`, nothing pushed). `m3-reencode` (branched from `m1-audit`) = current work. Working tree clean.
 - **Decided 2026-12-04:** no 720p/SD re-encoding; quality chosen per video. Constant quality (`VideoReencoder.Settings(quality:)`) replaces the bitrate table (comparison in ARCHITECTURE.md → Verified).
 - **Done 2026-12-04:** presets Small 0.45 / Balanced 0.50 / High 0.55 in `Encode/ReencodeProfile.swift`; `VideoReencoder.Settings(preset:)`; estimator → ~184 GB (Balanced). Per-video sample-encode estimates are still to do (belongs with the M3 UI).
