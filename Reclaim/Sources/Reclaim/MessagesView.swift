@@ -189,12 +189,16 @@ struct SplitBar: View {
 struct ConversationDetail: View {
     @Environment(AuditModel.self) private var model
     let chat: ConversationRecord
+    @State private var list: ListKind = .largest
+    @State private var comparing: (AttachmentRecord, PhotosMatcher.Match)?
+
+    enum ListKind: Hashable { case largest, inPhotos }
 
     var body: some View {
-        let largest = (model.messages?.attachments ?? [])
-            .filter { $0.chatRowID == chat.rowID }
+        let all = (model.messages?.attachments ?? []).filter { $0.chatRowID == chat.rowID }
+        let shown = (list == .inPhotos ? all.filter { model.photoMatches[$0.rowID] != nil } : all)
             .sorted { $0.bytes > $1.bytes }
-            .prefix(50)
+            .prefix(list == .inPhotos ? 500 : 50)
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 Text(model.title(for: chat)).font(.title2.bold())
@@ -207,26 +211,46 @@ struct ConversationDetail: View {
                 if let p = model.inPhotosByChat[chat.rowID] {
                     LabeledContent("Already in Photos", value: "\(bytes(p.bytes)) · \(p.count.formatted()) items")
                 }
-                Text("Largest attachments").font(.headline).padding(.top, 6)
-                ForEach(Array(largest), id: \.rowID) { a in
-                    HStack(spacing: 10) {
-                        AttachmentThumb(path: a.isOnDisk ? a.path : nil, kind: a.kind)
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 6) {
-                                Text(bytes(a.bytes)).monospacedDigit().bold()
-                                if let m = model.photoMatches[a.rowID] { InPhotosBadge(match: m) }
+                Picker("Show", selection: $list) {
+                    Text("Largest").tag(ListKind.largest)
+                    Text("In Photos").tag(ListKind.inPhotos)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .padding(.top, 6)
+                .disabled(model.inPhotosByChat[chat.rowID] == nil)
+                ForEach(Array(shown), id: \.rowID) { a in
+                    let match = model.photoMatches[a.rowID]
+                    Button {
+                        if let match { comparing = (a, match) }
+                    } label: {
+                        HStack(spacing: 10) {
+                            AttachmentThumb(path: a.isOnDisk ? a.path : nil, kind: a.kind)
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(spacing: 6) {
+                                    Text(bytes(a.bytes)).monospacedDigit().bold()
+                                    if let match { InPhotosBadge(match: match) }
+                                }
+                                Text([a.date?.formatted(date: .abbreviated, time: .omitted),
+                                      chat.isGroup ? model.senderName(a.senderHandle) : (a.isFromMe ? "Sent by you" : nil),
+                                      a.isOnDisk ? nil : "not on this Mac"].compactMap { $0 }.joined(separator: " · "))
+                                    .font(.caption).foregroundStyle(.secondary)
                             }
-                            Text([a.date?.formatted(date: .abbreviated, time: .omitted),
-                                  chat.isGroup ? model.senderName(a.senderHandle) : (a.isFromMe ? "Sent by you" : nil),
-                                  a.isOnDisk ? nil : "not on this Mac"].compactMap { $0 }.joined(separator: " · "))
-                                .font(.caption).foregroundStyle(.secondary)
+                            Spacer()
+                            if match != nil { Image(systemName: "chevron.right").foregroundStyle(.tertiary) }
                         }
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                 }
                 Text("To delete, open this conversation in Messages → Info → Photos or Files.")
                     .font(.caption).foregroundStyle(.secondary).padding(.top, 6)
             }
             .padding()
+        }
+        .onChange(of: chat.rowID) { list = .largest }
+        .sheet(isPresented: Binding(get: { comparing != nil }, set: { if !$0 { comparing = nil } })) {
+            if let (a, m) = comparing { MatchCompareSheet(attachment: a, match: m) }
         }
     }
 
