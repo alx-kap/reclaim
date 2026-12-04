@@ -405,7 +405,26 @@ final class ComparePlayers {
     }
 
     func toggle() { isPlaying ? pause() : play() }
-    func play() { left.play(); right.play(); isPlaying = true }
+    /// Starts both on the same host-clock tick so they stay frame-aligned (plain `play()` on two
+    /// players drifts by however long each takes to start decoding).
+    func play() {
+        isPlaying = true
+        left.automaticallyWaitsToMinimizeStalling = false
+        right.automaticallyWaitsToMinimizeStalling = false
+        let group = DispatchGroup()
+        for p in [left, right] {
+            group.enter()
+            p.preroll(atRate: 1) { _ in group.leave() }
+        }
+        group.notify(queue: .main) { [weak self] in
+            Task { @MainActor in
+                guard let self, self.isPlaying else { return }
+                let start = CMClockGetTime(CMClockGetHostTimeClock()) + CMTime(seconds: 0.05, preferredTimescale: 600)
+                self.left.setRate(1, time: .invalid, atHostTime: start)
+                self.right.setRate(1, time: .invalid, atHostTime: start)
+            }
+        }
+    }
     func pause() { left.pause(); right.pause(); isPlaying = false }
 
     /// Seeks both to the same moment (exactly, so frames match).
