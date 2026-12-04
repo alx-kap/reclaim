@@ -92,6 +92,48 @@ struct InPhotosTile: View {
     }
 }
 
+/// One way to free space in a conversation.
+struct SuggestionRow: View {
+    let suggestion: ConversationTriage.Suggestion
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon).foregroundStyle(tint).frame(width: 18)
+            Text(title)
+            Spacer()
+            Text("\(suggestion.count.formatted()) · \(bytes(suggestion.bytes))")
+                .monospacedDigit().foregroundStyle(.secondary)
+        }
+        .help(help)
+    }
+
+    private var title: String {
+        switch suggestion.kind {
+        case .inPhotos: "Already in Photos"
+        case .largeVideos: "Videos over 10 MB"
+        case .older: "Older than a year"
+        }
+    }
+
+    private var icon: String {
+        switch suggestion.kind {
+        case .inPhotos: "photo.on.rectangle"
+        case .largeVideos: "video"
+        case .older: "clock"
+        }
+    }
+
+    private var tint: Color { suggestion.kind == .inPhotos ? .green : .secondary }
+
+    private var help: String {
+        switch suggestion.kind {
+        case .inPhotos: "These are already in your Photos library."
+        case .largeVideos: "Not in Photos. Save any you want to keep first."
+        case .older: "Includes items listed above."
+        }
+    }
+}
+
 /// Marks an attachment found in the Photos library.
 struct InPhotosBadge: View {
     let match: PhotosMatcher.Match
@@ -111,27 +153,53 @@ struct ConversationTable: View {
     @Environment(AuditModel.self) private var model
     let conversations: [ConversationRecord]
     @Binding var selection: ConversationRecord.ID?
+    @State private var sortOrder = [KeyPathComparator(\Row.canFree, order: .reverse)]
+
+    struct Row: Identifiable {
+        let chat: ConversationRecord
+        let canFree: Int64
+        let inPhotos: Int64
+        let title: String
+        var id: Int64 { chat.rowID }
+        var size: Int64 { chat.totals.bytes }
+        var items: Int { chat.totals.count }
+        var last: Date { chat.totals.lastDate ?? .distantPast }
+        var onMac: Double { Double(chat.totals.bytesOnDisk) / Double(max(chat.totals.bytes, 1)) }
+    }
+
+    private var rows: [Row] {
+        conversations.map { c in
+            Row(chat: c, canFree: model.triage[c.rowID]?.canFree ?? 0,
+                inPhotos: model.inPhotosByChat[c.rowID]?.bytes ?? 0, title: model.title(for: c))
+        }
+        .sorted(using: sortOrder)
+    }
 
     var body: some View {
-        Table(conversations, selection: $selection) {
-            TableColumn("Conversation") { c in
+        Table(rows, selection: $selection, sortOrder: $sortOrder) {
+            TableColumn("Conversation", value: \Row.title) { r in
                 HStack(spacing: 8) {
-                    Avatar(title: model.title(for: c), isGroup: c.isGroup)
-                    Text(model.title(for: c)).lineLimit(1)
+                    Avatar(title: r.title, isGroup: r.chat.isGroup)
+                    Text(r.title).lineLimit(1)
                 }
             }
             .width(min: 160, ideal: 240)
-            TableColumn("Size") { c in Text(bytes(c.totals.bytes)).monospacedDigit() }.width(80)
-            TableColumn("Items") { c in Text(c.totals.count.formatted()).monospacedDigit() }.width(60)
-            TableColumn("In Photos") { c in
-                let b = model.inPhotosByChat[c.rowID]?.bytes ?? 0
-                Text(b > 0 ? bytes(b) : "—").monospacedDigit().foregroundStyle(b > 0 ? .primary : .tertiary)
+            TableColumn("Size", value: \Row.size) { r in Text(bytes(r.size)).monospacedDigit() }.width(80)
+            TableColumn("Can free", value: \Row.canFree) { r in
+                Text(r.canFree > 0 ? bytes(r.canFree) : "—").monospacedDigit()
+                    .foregroundStyle(r.canFree > 0 ? .primary : .tertiary)
+            }
+            .width(80)
+            TableColumn("In Photos", value: \Row.inPhotos) { r in
+                Text(r.inPhotos > 0 ? bytes(r.inPhotos) : "—").monospacedDigit()
+                    .foregroundStyle(r.inPhotos > 0 ? .primary : .tertiary)
             }
             .width(75)
-            TableColumn("Videos · Photos · Other") { c in SplitBar(totals: c.totals) }.width(min: 80, ideal: 120)
-            TableColumn("Dates") { c in Text(span(c.totals)).foregroundStyle(.secondary) }.width(min: 70, ideal: 85)
-            TableColumn("On Mac") { c in
-                Text("\(Int((Double(c.totals.bytesOnDisk) / Double(max(c.totals.bytes, 1)) * 100).rounded()))%").monospacedDigit()
+            TableColumn("Items", value: \Row.items) { r in Text(r.items.formatted()).monospacedDigit() }.width(60)
+            TableColumn("Videos · Photos · Other") { r in SplitBar(totals: r.chat.totals) }.width(min: 80, ideal: 120)
+            TableColumn("Dates", value: \Row.last) { r in Text(span(r.chat.totals)).foregroundStyle(.secondary) }.width(min: 70, ideal: 85)
+            TableColumn("On Mac", value: \Row.onMac) { r in
+                Text("\(Int((r.onMac * 100).rounded()))%").monospacedDigit()
             }
             .width(55)
         }
@@ -208,8 +276,9 @@ struct ConversationDetail: View {
                     LabeledContent(kindName(kind), value: bytes(b))
                 }
                 if chat.totals.bytesFromMe > 0 { LabeledContent("Sent by you", value: bytes(chat.totals.bytesFromMe)) }
-                if let p = model.inPhotosByChat[chat.rowID] {
-                    LabeledContent("Already in Photos", value: "\(bytes(p.bytes)) · \(p.count.formatted()) items")
+                if let t = model.triage[chat.rowID], !t.suggestions.isEmpty {
+                    Text("Suggestions").font(.headline).padding(.top, 6)
+                    ForEach(t.suggestions, id: \.kind) { SuggestionRow(suggestion: $0) }
                 }
                 Picker("Show", selection: $list) {
                     Text("Largest").tag(ListKind.largest)

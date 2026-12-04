@@ -57,6 +57,8 @@ final class AuditModel {
     var inPhotosByChat: [Int64: (count: Int, bytes: Int64)] = [:]
     var inPhotosTotal: (count: Int, bytes: Int64) = (0, 0)
     var matchScan: ScanState = .idle
+    /// Ranked suggestions per chat ROWID (M2 triage).
+    var triage: [Int64: ConversationTriage] = [:]
     private var matchTask: Task<Void, Never>?
     var storeError: String?
 
@@ -215,6 +217,8 @@ final class AuditModel {
                     total.count += 1; total.bytes += a.bytes
                     if let c = a.chatRowID { byChat[c, default: (0, 0)].count += 1; byChat[c, default: (0, 0)].bytes += a.bytes }
                 }
+                let ranked = await Task.detached { ConversationTriage.make(attachments: attachments, inPhotos: Set(byRow.keys)) }.value
+                triage = Dictionary(uniqueKeysWithValues: ranked.map { ($0.chatRowID, $0) })
                 photoMatches = byRow
                 inPhotosByChat = byChat
                 inPhotosTotal = total
