@@ -87,9 +87,12 @@ public enum TestSetImporter {
                 PHAsset.fetchAssets(with: .video, options: all).enumerateObjects { x, _, stop in
                     if x.localIdentifier == e.localIdentifier { inScan = true; stop.pointee = true }
                 }
-                r.add("\(n + 1) [\(e.note)]: not returned by id; in album fetch with hidden: \(inAlbum); in full video scan with hidden: \(inScan)"); continue
+                let realSource = e.sourceIdentifier.map { PHAsset.fetchAssets(withLocalIdentifiers: [$0], options: opts).firstObject != nil }
+                r.add("\(n + 1) [\(e.note)]: not returned by id; in album fetch with hidden: \(inAlbum); in full video scan with hidden: \(inScan); source \(realSource.map { $0 ? "ok" : "MISSING" } ?? "-")"); continue
             }
-            let src = e.sourceIdentifier.flatMap { PHAsset.fetchAssets(withLocalIdentifiers: [$0], options: opts).firstObject }
+            // A replacement's source is a (now deleted) test copy: compare with the real video it came from.
+            let root = entries.first { $0.localIdentifier == e.sourceIdentifier }?.sourceIdentifier ?? e.sourceIdentifier
+            let src = root.flatMap { PHAsset.fetchAssets(withLocalIdentifiers: [$0], options: opts).firstObject }
             let sameDate = a.creationDate == src?.creationDate
             let dist = (a.location != nil && src?.location != nil) ? a.location!.distance(from: src!.location!) : -1
             let res = PHAssetResource.assetResources(for: a).map { "\($0.type.rawValue):\($0.originalFilename)" }
