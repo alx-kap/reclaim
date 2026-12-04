@@ -209,7 +209,7 @@ _(macOS 27.2.1, Xcode 27.0, Swift 6.4 — add findings with dates)_
 - Spike runs leave the app window open; scripts must wait for the report file, not for the process to exit (`open -W`), except after a simulated crash.
 - `ResourceSize.bytes` on a just-created asset already reports the stored size, and it equals our file's size, so Photos stores the file as given (no re-encode on import).
 
-**HDR playback in our own player (2026-12-04)**: the author saw the 10-second preview washed out on *both* sides (an HDR OLED display), so it was the player, not the encode. On this SDK `CALayer.preferredDynamicRange` defaults to standard (SDR). The compare view now hosts a bare `AVPlayerLayer` with `preferredDynamicRange = .high` (macOS 26+, `wantsExtendedDynamicRangeContent` before that) instead of `AVPlayerView` inside SwiftUI clipping. Not verified by eye yet: screenshots are SDR captures.
+**HDR playback in our own player (2026-12-04)**: the author saw the 10-second preview washed out on *both* sides (an HDR OLED display), so it was the player, not the encode. On this SDK `CALayer.preferredDynamicRange` defaults to standard (SDR). The compare view now hosts a bare `AVPlayerLayer` with `preferredDynamicRange = .high` (macOS 26+, `wantsExtendedDynamicRangeContent` before that) instead of `AVPlayerView` inside SwiftUI clipping. Author confirmed on the HDR display (2026-12-04) that it now looks right.
 - Journal states added: `reverting` / `reverted` (Undo). Stored as text, so no schema change.
 
 **App UI (M1 task 5, 2026-12-03)**
