@@ -53,6 +53,13 @@ public struct CleanupItem: Codable, Sendable, Identifiable, Hashable {
         return p
     }
 
+    /// Totals over several items, counting an attachment once even if it is on two items.
+    public static func combined(_ items: [CleanupItem], present: Set<String>) -> Progress {
+        var all: [String: Int64] = [:]
+        for i in items { all.merge(i.attachments) { a, _ in a } }
+        return CleanupItem(chatRowID: 0, chatGUID: "", kind: .older, attachments: all).progress(present: present)
+    }
+
     /// The attachments a suggestion covers in one conversation (same rules as `ConversationTriage`).
     public static func attachments(for kind: Kind, chatRowID: Int64, in all: [AttachmentRecord],
                                    inPhotos: Set<Int64>, now: Date = Date(),

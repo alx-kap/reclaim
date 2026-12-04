@@ -32,6 +32,13 @@ import Testing
         #expect(item.progress(present: []).isComplete)
     }
 
+    @Test func combinedCountsSharedAttachmentsOnce() {
+        let a = CleanupItem(chatRowID: 1, chatGUID: "c", kind: .older, attachments: ["x": 100, "y": 50])
+        let b = CleanupItem(chatRowID: 1, chatGUID: "c", kind: .inPhotos, attachments: ["x": 100])
+        let p = CleanupItem.combined([a, b], present: ["y"])
+        #expect(p.removedBytes == 100 && p.remainingBytes == 50)
+    }
+
     @Test func storeRoundTrips() throws {
         let url = FileManager.default.temporaryDirectory.appending(path: "checklist-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: url) }

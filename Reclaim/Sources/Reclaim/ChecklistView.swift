@@ -25,6 +25,7 @@ struct ChecklistView: View {
                         .frame(maxWidth: .infinity, minHeight: 300)
                 } else {
                     totals
+                    SavingsCheckCard()
                     ForEach(open) { ChecklistCard(item: $0, show: { showing = $0 }) }
                     if !done.isEmpty {
                         Text("Done").font(.headline).padding(.top, 8)
@@ -39,13 +40,11 @@ struct ChecklistView: View {
     }
 
     private var totals: some View {
-        let ps = model.checklist.map { $0.progress(present: model.presentAttachmentGUIDs) }
-        let freed = ps.reduce(0) { $0 + $1.removedBytes }
-        let planned = model.checklist.reduce(0) { $0 + $1.plannedBytes }
+        let p = CleanupItem.combined(model.checklist, present: model.presentAttachmentGUIDs)
         return HStack(spacing: 12) {
-            StatTile(label: "Freed", value: bytes(freed), detail: "of \(bytes(planned)) planned")
-            StatTile(label: "Left to delete", value: bytes(planned - freed),
-                     detail: "\(ps.reduce(0) { $0 + $1.remainingCount }.formatted()) items")
+            StatTile(label: "Freed", value: bytes(p.removedBytes), detail: "of \(bytes(p.removedBytes + p.remainingBytes)) planned")
+            StatTile(label: "Left to delete", value: bytes(p.remainingBytes),
+                     detail: "\(p.remainingCount.formatted()) items")
             StatTile(label: "Checked", value: model.messages?.scannedAt?.formatted(.relative(presentation: .named)) ?? "—",
                      detail: model.messagesScan.isRunning ? "Checking…" : nil)
         }
@@ -166,5 +165,63 @@ struct ChecklistItemsSheet: View {
             }
         }
         .frame(minWidth: 640, minHeight: 480)
+    }
+}
+
+/// Before and after, by Apple's figure and by Reclaim's measurement.
+struct SavingsCheckCard: View {
+    @Environment(AuditModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        let measuredNow = model.messagesBreakdown?.total.bytes ?? 0
+        Card(title: "Messages in iCloud") {
+            if let base = model.savingsBaseline {
+                let freed = base.freed(appleNowGB: model.appleFigures.messagesGB, measuredNow: measuredNow)
+                Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 10) {
+                    GridRow {
+                        Text("")
+                        Text("Apple says").font(.caption).foregroundStyle(.secondary)
+                        Text("Reclaim measured").font(.caption).foregroundStyle(.secondary)
+                    }
+                    GridRow {
+                        Text("Before · \(base.takenAt.formatted(date: .abbreviated, time: .omitted))")
+                        gbField(Binding(get: { model.savingsBaseline?.appleMessagesGB },
+                                        set: { model.savingsBaseline?.appleMessagesGB = $0 }))
+                        Text(bytes(base.measuredBytes)).monospacedDigit()
+                    }
+                    GridRow {
+                        Text("Now")
+                        gbField($model.appleFigures.messagesGB)
+                        Text(bytes(measuredNow)).monospacedDigit()
+                    }
+                    Divider().gridCellColumns(3)
+                    GridRow {
+                        Text("Freed").bold()
+                        Text(freed.apple.map(bytes) ?? "—").bold().monospacedDigit()
+                        Text(bytes(freed.measured)).bold().monospacedDigit()
+                    }
+                }
+                HStack {
+                    Spacer()
+                    Button("Start Over From Now") { model.setBaselineNow() }
+                        .help("Make today's figures the new starting point")
+                }
+            } else {
+                HStack {
+                    Text("No starting point yet").foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Start From Now") { model.setBaselineNow() }.disabled(model.messagesBreakdown == nil)
+                }
+            }
+        }
+        .help("Apple's figure is in System Settings → Apple Account → iCloud. It can take a day to update after deleting.")
+    }
+
+    private func gbField(_ value: Binding<Double?>) -> some View {
+        TextField("GB", value: value, format: .number)
+            .textFieldStyle(.roundedBorder)
+            .multilineTextAlignment(.trailing)
+            .frame(width: 90)
     }
 }

@@ -62,6 +62,8 @@ final class AuditModel {
     /// Guided deletion (M2): what the user plans to delete in Messages, and what's still there.
     var checklist: [CleanupItem] = CleanupStore().load()
     var presentAttachmentGUIDs: Set<String> = []
+    /// "Before" point for verifying savings (M2 task 7).
+    var savingsBaseline: SavingsBaseline? = SavingsBaseline.load() { didSet { try? savingsBaseline?.save() } }
     private var matchTask: Task<Void, Never>?
     var storeError: String?
 
@@ -246,6 +248,7 @@ final class AuditModel {
                                          inPhotos: Set(photoMatches.keys))
         guard !xs.isEmpty else { return }
         checklist.removeAll { $0.chatRowID == chat.rowID && $0.kind == kind && $0.doneAt == nil }
+        if savingsBaseline == nil { setBaselineNow() }
         checklist.append(CleanupItem(chatRowID: chat.rowID, chatGUID: chat.guid, kind: kind,
                                      attachments: Dictionary(xs.map { ($0.guid, $0.bytes) }, uniquingKeysWith: { a, _ in a })))
         saveChecklist()
@@ -260,6 +263,12 @@ final class AuditModel {
         guard let i = checklist.firstIndex(where: { $0.id == id }) else { return }
         checklist[i].doneAt = done ? Date() : nil
         saveChecklist()
+    }
+
+    /// Makes the current figures the "before" point.
+    func setBaselineNow() {
+        guard let measured = messagesBreakdown?.total.bytes else { return }
+        savingsBaseline = SavingsBaseline(appleMessagesGB: appleFigures.messagesGB, measuredBytes: measured)
     }
 
     private func saveChecklist() { try? CleanupStore().save(checklist) }

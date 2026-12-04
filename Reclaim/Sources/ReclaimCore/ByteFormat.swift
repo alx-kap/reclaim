@@ -6,6 +6,7 @@ public enum ByteFormat {
         let f = ByteCountFormatter()
         f.countStyle = .decimal
         f.allowsNonnumericFormatting = false      // "0 KB", not "Zero KB"
+        f.allowedUnits = [.useKB, .useMB, .useGB, .useTB]
         return f.string(fromByteCount: bytes)
     }
 }
