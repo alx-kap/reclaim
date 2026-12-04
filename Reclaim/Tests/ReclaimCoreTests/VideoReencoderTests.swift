@@ -90,3 +90,26 @@ private func metadataValue(_ url: URL, _ key: AVMetadataKey) async throws -> Str
     info.frameRate = 59.94
     #expect(VideoReencoder.Settings.forVideo(info).videoBitrate == 18_000_000)
 }
+
+@Test func constantQualityEncodesAndHigherQualityIsLarger() async throws {
+    let dir = try VideoFixtures.tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let src = dir.appending(path: "src.mov")
+    try await VideoFixtures.make(at: src, seconds: 2)
+    var low = VideoReencoder.Settings(quality: 0.3), high = VideoReencoder.Settings(quality: 0.9)
+    low.maximumOutputRatio = 100; high.maximumOutputRatio = 100
+    let a = try await VideoReencoder.encode(src, to: dir.appending(path: "low.mov"), settings: low)
+    let b = try await VideoReencoder.encode(src, to: dir.appending(path: "high.mov"), settings: high)
+    #expect(try await VideoInfo.probe(a.output).codec == "hvc1")
+    #expect(b.outputBytes > a.outputBytes)
+}
+
+@Test func ssimIsOneForIdenticalAndLowerForNoise() {
+    let w = 64, h = 48
+    let a = (0..<(w * h)).map { Float(($0 % w) * 3 % 256) }
+    var rng = SystemRandomNumberGenerator()
+    let b = a.map { max(0, min(255, $0 + Float(Int.random(in: -40...40, using: &rng)))) }
+    #expect(abs(VideoQuality.ssim(a, a, width: w, height: h) - 1) < 1e-9)
+    let noisy = VideoQuality.ssim(a, b, width: w, height: h)
+    #expect(noisy < 0.95 && noisy > 0)
+}

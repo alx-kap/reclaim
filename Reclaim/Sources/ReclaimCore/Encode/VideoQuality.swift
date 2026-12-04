@@ -5,7 +5,7 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-/// Compares an encode with its original: PSNR of luma at evenly spaced frames, and a
+/// Compares an encode with its original: PSNR and SSIM of luma at evenly spaced frames, and a
 /// side-by-side still for looking at. A rough objective check next to visual comparison;
 /// HDR frames are tone-mapped the same way for both files, so values are relative.
 public enum VideoQuality {
@@ -13,20 +13,26 @@ public enum VideoQuality {
         public var psnr: [Double]          // dB per sampled frame (∞ for identical frames is capped at 99)
         public var mean: Double { psnr.isEmpty ? 0 : psnr.reduce(0, +) / Double(psnr.count) }
         public var minimum: Double { psnr.min() ?? 0 }
+        public var ssim: [Double] = []     // 0…1 per sampled frame; tracks visible structure better than PSNR
+        public var ssimMean: Double { ssim.isEmpty ? 0 : ssim.reduce(0, +) / Double(ssim.count) }
+        public var ssimMinimum: Double { ssim.min() ?? 0 }
     }
 
     public static func compare(_ original: URL, _ encoded: URL, samples: Int = 8, maxDimension: CGFloat = 960) async throws -> Report {
         let duration = try await AVURLAsset(url: original).load(.duration).seconds
         let a = generator(original, maxDimension), b = generator(encoded, maxDimension)
-        var values: [Double] = []
+        var values: [Double] = [], structural: [Double] = []
         for i in 0..<samples {
             try Task.checkCancellation()
             let t = CMTime(seconds: duration * (Double(i) + 0.5) / Double(samples), preferredTimescale: 600)
             let (ia, _) = try await a.image(at: t)
             let (ib, _) = try await b.image(at: t)
-            values.append(psnr(ia, ib))
+            let w = ia.width, h = ia.height
+            let la = luma(ia, w, h), lb = luma(ib, w, h)
+            values.append(psnr(la, lb))
+            structural.append(ssim(la, lb, width: w, height: h))
         }
-        return Report(psnr: values)
+        return Report(psnr: values, ssim: structural)
     }
 
     /// Writes original | encoded at the middle of the video as a PNG.
@@ -61,7 +67,10 @@ public enum VideoQuality {
     /// PSNR of the luma of two images, drawn at the first image's size.
     static func psnr(_ a: CGImage, _ b: CGImage) -> Double {
         let w = a.width, h = a.height
-        let la = luma(a, w, h), lb = luma(b, w, h)
+        return psnr(luma(a, w, h), luma(b, w, h))
+    }
+
+    static func psnr(_ la: [Float], _ lb: [Float]) -> Double {
         guard la.count == lb.count, !la.isEmpty else { return 0 }
         var diff = [Float](repeating: 0, count: la.count)
         vDSP.subtract(la, lb, result: &diff)
@@ -78,5 +87,39 @@ public enum VideoQuality {
             ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
         }
         return vDSP.integerToFloatingPoint(bytes, floatingPointType: Float.self)
+    }
+
+    /// Mean SSIM (Wang et al. 2004) of two luma planes over 8×8 windows with stride 4,
+    /// constants for 8-bit range. 1 = identical.
+    static func ssim(_ a: [Float], _ b: [Float], width w: Int, height h: Int, window n: Int = 8, stride: Int = 4) -> Double {
+        guard a.count == w * h, b.count == w * h, w >= n, h >= n else { return 0 }
+        let c1: Double = (0.01 * 255) * (0.01 * 255), c2: Double = (0.03 * 255) * (0.03 * 255)
+        let count = Double(n * n)
+        var total = 0.0, windows = 0
+        a.withUnsafeBufferPointer { pa in
+            b.withUnsafeBufferPointer { pb in
+                var y = 0
+                while y + n <= h {
+                    var x = 0
+                    while x + n <= w {
+                        var sa = 0.0, sb = 0.0, saa = 0.0, sbb = 0.0, sab = 0.0
+                        for j in 0..<n {
+                            let row = (y + j) * w + x
+                            for i in 0..<n {
+                                let va = Double(pa[row + i]), vb = Double(pb[row + i])
+                                sa += va; sb += vb; saa += va * va; sbb += vb * vb; sab += va * vb
+                            }
+                        }
+                        let ma = sa / count, mb = sb / count
+                        let va = saa / count - ma * ma, vb = sbb / count - mb * mb, cov = sab / count - ma * mb
+                        total += ((2 * ma * mb + c1) * (2 * cov + c2)) / ((ma * ma + mb * mb + c1) * (va + vb + c2))
+                        windows += 1
+                        x += stride
+                    }
+                    y += stride
+                }
+            }
+        }
+        return windows == 0 ? 0 : total / Double(windows)
     }
 }

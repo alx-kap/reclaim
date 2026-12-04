@@ -32,6 +32,13 @@ struct SpikeView: View {
         r.add("# Reclaim spike report \(Date().formatted(.iso8601))")
         r.add("macOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
         let skipPhotos = CommandLine.arguments.contains("--no-photos")
+        if CommandLine.arguments.contains("--compare-encoders") {
+            _ = await PhotoScanner.requestAccess()
+            await EncoderComparison.run(into: r) { text in Task { @MainActor in status = text } }
+            report = r.text
+            save(r)
+            return
+        }
         if CommandLine.arguments.contains("--calibrate") {
             _ = await PhotoScanner.requestAccess()
             await CalibrationRun.run(into: r) { text in Task { @MainActor in status = text } }

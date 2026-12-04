@@ -2,18 +2,32 @@ import AVFoundation
 import Foundation
 import VideoToolbox
 
-/// Re-encodes a video file to HEVC at a target bitrate (ARCHITECTURE.md → Video re-encoding).
+/// Re-encodes a video file to HEVC at a target bitrate or constant quality (ARCHITECTURE.md → Video re-encoding).
 /// Works on files only; it never touches Photos. Keeps: frame rate, orientation (transform),
 /// color tags, 10-bit for HDR, audio as-is (passthrough), and container metadata (creation date,
 /// location, make/model). Drops: other tracks (timed metadata) and Dolby Vision metadata (the
 /// HLG base layer stays) — reported in `Result` so the replace engine can decide.
 public enum VideoReencoder {
     public struct Settings: Sendable {
-        /// Video bits per second.
-        public var videoBitrate: Double
+        /// How the hardware encoder spends bits.
+        public enum RateControl: Sendable, Equatable {
+            /// Fixed average video bits per second (`AVVideoAverageBitRateKey`).
+            case averageBitrate(Double)
+            /// VideoToolbox constant quality, 0…1 (`AVVideoQualityKey` = kVTCompressionPropertyKey_Quality);
+            /// the encoder spends what each scene needs. Apple-silicon hardware encoders only.
+            case constantQuality(Double)
+        }
+        public var rateControl: RateControl
         /// Refuse the result when it is larger than this fraction of the input.
         public var maximumOutputRatio: Double = 0.9
-        public init(videoBitrate: Double) { self.videoBitrate = videoBitrate }
+        public init(videoBitrate: Double) { rateControl = .averageBitrate(videoBitrate) }
+        public init(quality: Double) { rateControl = .constantQuality(quality) }
+
+        /// Target bits per second, for average-bitrate settings.
+        public var videoBitrate: Double? {
+            if case .averageBitrate(let b) = rateControl { return b }
+            return nil
+        }
 
         /// Bitrate from the table for this file's resolution and real frame rate.
         public static func forVideo(_ info: VideoInfo, preset: BitrateTable.Preset = .balanced) -> Settings {
@@ -71,23 +85,30 @@ public enum VideoReencoder {
         if let p = info.colorPrimaries { color[AVVideoColorPrimariesKey] = p }
         if let t = info.transferFunction { color[AVVideoTransferFunctionKey] = t }
         if let m = info.yCbCrMatrix { color[AVVideoYCbCrMatrixKey] = m }
+        var compression: [String: Any] = [
+            AVVideoExpectedSourceFrameRateKey: max(1, Int(info.frameRate.rounded())),
+            AVVideoProfileLevelKey: tenBit ? (kVTProfileLevel_HEVC_Main10_AutoLevel as String)
+                                           : (kVTProfileLevel_HEVC_Main_AutoLevel as String),
+            AVVideoAllowFrameReorderingKey: true,
+        ]
+        switch settings.rateControl {
+        case .averageBitrate(let b): compression[AVVideoAverageBitRateKey] = Int(b)
+        case .constantQuality(let q): compression[AVVideoQualityKey] = max(0, min(1, q))
+        }
         var videoSettings: [String: Any] = [
             AVVideoCodecKey: AVVideoCodecType.hevc,
             AVVideoWidthKey: Int(natural.width),
             AVVideoHeightKey: Int(natural.height),
-            AVVideoCompressionPropertiesKey: [
-                AVVideoAverageBitRateKey: Int(settings.videoBitrate),
-                AVVideoExpectedSourceFrameRateKey: max(1, Int(info.frameRate.rounded())),
-                AVVideoProfileLevelKey: tenBit ? (kVTProfileLevel_HEVC_Main10_AutoLevel as String)
-                                               : (kVTProfileLevel_HEVC_Main_AutoLevel as String),
-                AVVideoAllowFrameReorderingKey: true,
-            ] as [String: Any],
+            AVVideoCompressionPropertiesKey: compression,
         ]
         if color.count == 3 { videoSettings[AVVideoColorPropertiesKey] = color }
         let videoIn = AVAssetWriterInput(mediaType: .video, outputSettings: videoSettings)
         videoIn.transform = transform
         videoIn.expectsMediaDataInRealTime = false
 
+        guard writer.canApply(outputSettings: videoSettings, forMediaType: .video) else {
+            throw EncodeError.notSupported("encoder settings \(settings.rateControl)")
+        }
         guard reader.canAdd(videoOut), writer.canAdd(videoIn) else { throw EncodeError.notSupported("video track") }
         reader.add(videoOut)
         writer.add(videoIn)

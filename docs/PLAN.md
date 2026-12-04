@@ -10,7 +10,9 @@ _Created 2026-12-03 from the planning conversation and competitor research (`doc
 - [ ] **M3 — Replace engine + video re-encoder** ← **in progress** (branch `m3-reencode`; chosen 2026-12-03 from the M1 numbers)
   - [x] Encoder pieces: original downloader, video probe, HEVC re-encoder, PSNR + side-by-side (2026-12-03, tested on synthetic videos)
   - [x] Calibration, first pass on 13 real videos: ~207 GB projected (estimator 231 GB); quality too low at 720p/1080p60 HDR — tune the table (ARCHITECTURE.md → Verified)
-  - [ ] Tune bitrates (+ source-relative floor), re-run calibration, author checks the stills
+  - [x] Encoder comparison (2026-12-04): constant quality beats the fixed-bitrate table on size *and* quality; parallel encodes don't help (ARCHITECTURE.md → Verified)
+  - [x] Decision (author, 2026-12-04): **no 720p** (or SD) re-encoding; **quality picked per video** (batch default + per-video override)
+  - [ ] Finer CQ sweep 0.45–0.58, author picks preset levels from the stills, switch estimator/encoder from the table to CQ
   - [ ] Check what the dropped `meta` tracks / Dolby Vision mean for Photos
   - [ ] Replace engine + journal (test account only) · [ ] UI
 - [ ] M2 — Messages toolkit
@@ -25,8 +27,9 @@ M2 and M3 were swapped after the M1 audit (2026-12-03): video re-encode is the l
 
 ### Resume here (updated 2026-12-03, end of session)
 - **Branches:** `m1-audit` = M1 complete (not merged into `main`, nothing pushed). `m3-reencode` (branched from `m1-audit`) = current work. Working tree clean.
-- **Waiting on the author:** look at the calibration stills (`open ~/Library/Caches/Reclaim/calibration`, left = original, right = re-encode; 9–12 are 720p and scored lowest, 10 worst; 3–4 are 4K HDR and best) and say whether quality is acceptable.
-- **Next step (proposed, not done):** raise 720p and 1080p60 targets in `Estimates/BitrateTable.swift` (extra for HDR), add a floor so the target is never below ~25% of the source bitrate (`VideoReencoder.Settings.forVideo`), re-run the same 13 samples: `open -n -F ~/Library/Caches/Reclaim/build/Reclaim.app --args --spike --calibrate`, compare PSNR (aim ≥ 35 dB min) and the stills.
+- **Decided 2026-12-04:** no 720p/SD re-encoding; quality chosen per video. Constant quality (`VideoReencoder.Settings(quality:)`) replaces the bitrate table (comparison in ARCHITECTURE.md → Verified).
+- **Waiting on the author:** compare the stills in `~/Library/Caches/Reclaim/calibration/compare/` (`sample-N-ABR-table.png`, `-CQ-0.45`, `-CQ-0.55`; left = original) to pick roughly where "Small" and "High" should sit.
+- **Next step:** finer sweep (CQ 0.45–0.58) with `--spike --compare-encoders` (originals are cached, no re-download), then set the presets, switch `SavingsEstimator` + `forVideo` to CQ with per-video estimates from a short sample encode, and drop 720p/SD from the candidates.
 - **Then:** find out what the dropped `meta` tracks and Dolby Vision metadata mean for Photos; then the replace engine + journal, which needs the separate "Reclaim Test" macOS account (DEVELOPMENT.md) — ask the author to create it first.
 - **Open questions:** Messages measures 148 GB vs Apple's 217 GB (~69 GB unexplained; does the iPhone's Messages history go back before 2019?). The author hasn't typed Apple's figures into the Overview yet.
 - **Dev tools:** spike modes in `Sources/Reclaim/SpikeView.swift` (`--spike` plus `--calibrate`, `--estimate`, `--index`, `--scan-photos`, `--scan-messages`, `--export`); reports go to `~/Library/Caches/Reclaim/spikes/`. Always launch with `open -n -F`. Tests: 44, run `swift test` with the scratch path from CLAUDE.md (video tests take ~10 s).
@@ -43,6 +46,7 @@ _Append one line per work session: date, what was done, what's next, open questi
 - 2026-12-03 — M1 task 6 export done; **M1 complete.** Author chose **M3 next**. Next: M3 step 1 — sample encodes on real videos (read-only: originals downloaded to the cache, encoded to temp, nothing written to Photos) to calibrate the bitrate table; then the replace engine, tested only in the separate "Reclaim Test" macOS account (DEVELOPMENT.md).
 
 - 2026-12-03 — M3 started on `m3-reencode`: downloader, probe, HEVC encoder, PSNR check (44 tests). First calibration on 13 real videos: ~207 GB projected; 720p60 HDR quality too low at 3 Mbps; Dolby Vision and timed-metadata tracks are dropped. Next: tune targets with a source-relative floor and re-run; check the dropped tracks.
+- 2026-12-04 — Author: skip 720p/SD; quality picked per video. Added constant-quality mode + SSIM (46 tests); comparison on 8 4K/1080p videos: CQ 0.45 smaller (0.31) and better (worst 34 dB) than the table (0.35, worst 28 dB); CQ 0.55 ≈ 116 GB at worst 39 dB; ≥ 0.65 doesn't shrink. Parallel encodes: no gain. Next: finer CQ sweep, author picks preset levels from the stills.
 
 ---
 
