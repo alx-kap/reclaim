@@ -63,6 +63,18 @@ struct SpikeView: View {
             save(r)
             return
         }
+        if let i = args.firstIndex(of: "--storage-select"), i + 2 < args.count {
+            await StorageListProbe.select(name: args[i + 1], size: args[i + 2], into: r)
+            report = r.text
+            save(r)
+            return
+        }
+        if args.contains("--storage-list-probe") {
+            await StorageListProbe.run(into: r)
+            report = r.text
+            save(r)
+            return
+        }
         if args.contains("--photos-db-probe") {
             _ = await PhotoScanner.requestAccess()
             await PhotosDBProbe.run(into: r)
