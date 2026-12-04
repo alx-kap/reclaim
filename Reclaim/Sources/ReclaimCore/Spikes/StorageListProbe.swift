@@ -24,7 +24,7 @@ public enum StorageListProbe {
             r.add("Couldn't find the Messages row's detail button (still calculating?)"); return
         }
         AXUIElementPerformAction(button, kAXPressAction as CFString)
-        guard let table = await waitFor(seconds: 30, { find(root, depth: 0) { role($0) == "AXTable" && hasAncestorSheet($0) } }) else {
+        guard let table = await waitFor(seconds: 30, { sheetTable(root) }) else {
             r.add("Sheet with the table didn't appear"); return
         }
         // Let the list fill.
@@ -101,7 +101,7 @@ public enum StorageListProbe {
             r.add("Candidates (private): \(file.path)")
         }
         // Close the sheet without changing anything.
-        if let done = find(root, depth: 0, { role($0) == "AXButton" && (title($0) == "Done") && hasAncestorSheet($0) }) {
+        if let done = sheetButton(root, "Done") {
             AXUIElementPerformAction(done, kAXPressAction as CFString)
             r.add("Closed the sheet with Done.")
         }
@@ -116,11 +116,11 @@ public enum StorageListProbe {
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.settings.Storage")!)
         guard let app = await waitFor(seconds: 15, { NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.systempreferences").first }) else { return }
         let root = AXUIElementCreateApplication(app.processIdentifier)
-        if find(root, depth: 0, { role($0) == "AXTable" && hasAncestorSheet($0) }) == nil {
+        if sheetTable(root) == nil {
             guard let button = await waitFor(seconds: 120, { messagesDetailButton(root) }) else { r.add("No Messages row"); return }
             AXUIElementPerformAction(button, kAXPressAction as CFString)
         }
-        guard let table = await waitFor(seconds: 30, { find(root, depth: 0) { role($0) == "AXTable" && hasAncestorSheet($0) } }) else { r.add("No table"); return }
+        guard let table = await waitFor(seconds: 30, { sheetTable(root) }) else { r.add("No table"); return }
         try? await Task.sleep(for: .seconds(2))
         let rows = (attr(table, kAXRowsAttribute) as? [AXUIElement]) ?? []
         let hits = rows.filter { let t = staticTexts($0); return t[safe: 0] == name && t[safe: 2] == size }
@@ -133,6 +133,25 @@ public enum StorageListProbe {
     }
 
     // MARK: Helpers
+
+    /// The table inside an open sheet, searching only sheets (fast; no full-tree walk).
+    static func sheetTable(_ root: AXUIElement) -> AXUIElement? {
+        for w in (attr(root, kAXWindowsAttribute) as? [AXUIElement]) ?? [] {
+            for c in children(w) where role(c) == "AXSheet" {
+                if let t = find(c, depth: 0, { role($0) == "AXTable" }) { return t }
+            }
+        }
+        return nil
+    }
+
+    static func sheetButton(_ root: AXUIElement, _ name: String) -> AXUIElement? {
+        for w in (attr(root, kAXWindowsAttribute) as? [AXUIElement]) ?? [] {
+            for c in children(w) where role(c) == "AXSheet" {
+                if let b = find(c, depth: 0, { role($0) == "AXButton" && title($0) == name }) { return b }
+            }
+        }
+        return nil
+    }
 
     static func key(name: String, bytes: Int64) -> String { name + "|" + displayedSize(bytes) }
 

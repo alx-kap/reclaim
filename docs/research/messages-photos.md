@@ -52,3 +52,11 @@ After deleting: items stay in Messages' **Recently Deleted for up to 30 days** a
   1. Does the Storage list hold every attachment (compare its row count with chat.db)?
   2. Does Reclaim's Accessibility access let it read the cell text and set the selection?
   3. Is "Delete…" there the same as deleting in Messages (syncs to iCloud, goes to Recently Deleted)? Test with one item the author picks.
+
+## 5. Results of the checks (2026-12-04)
+
+1. **The Settings list shows only the 400 largest attachments** (37.2 GB of 126 GB here). It's a cutoff, not random gaps.
+2. **Rows are readable and the selection can be set** through Accessibility: 400 rows in ~5 s; 237 map to exactly one file by name + size, 116 to several (the same video in several chats), 47 show a different name. 92 rows are byte-identical copies of items in Photos.
+3. **Not run.** Driving System Settings proved too fragile: the window can open on another pane, the list only appears after Storage finishes calculating, and finding elements in its large accessibility tree was slow enough to hang twice. The author judged the automation too fragile (2026-12-04). Nothing was selected or deleted.
+
+**Conclusion:** no robust way exists for an app to delete, or reliably select, Messages attachments on macOS. Reclaim should identify and explain, and leave deletion as a clear manual step in Apple's own UI.
