@@ -1,0 +1,188 @@
+import AVFoundation
+import Foundation
+import VideoToolbox
+
+/// Re-encodes a video file to HEVC at a target bitrate (ARCHITECTURE.md → Video re-encoding).
+/// Works on files only; it never touches Photos. Keeps: frame rate, orientation (transform),
+/// color tags, 10-bit for HDR, audio as-is (passthrough), and container metadata (creation date,
+/// location, make/model). Drops: other tracks (timed metadata) and Dolby Vision metadata (the
+/// HLG base layer stays) — reported in `Result` so the replace engine can decide.
+public enum VideoReencoder {
+    public struct Settings: Sendable {
+        /// Video bits per second.
+        public var videoBitrate: Double
+        /// Refuse the result when it is larger than this fraction of the input.
+        public var maximumOutputRatio: Double = 0.9
+        public init(videoBitrate: Double) { self.videoBitrate = videoBitrate }
+
+        /// Bitrate from the table for this file's resolution and real frame rate.
+        public static func forVideo(_ info: VideoInfo, preset: BitrateTable.Preset = .balanced) -> Settings {
+            Settings(videoBitrate: BitrateTable.target(.init(width: info.width, height: info.height),
+                                                       fps: info.frameRate, preset: preset))
+        }
+    }
+
+    public struct Result: Sendable {
+        public var output: URL
+        public var inputBytes: Int64
+        public var outputBytes: Int64
+        public var seconds: Double
+        public var droppedTracks: [String]
+        public var droppedDolbyVision: Bool
+        public var ratio: Double { Double(outputBytes) / Double(max(inputBytes, 1)) }
+    }
+
+    public enum EncodeError: Error, Equatable {
+        case notSupported(String)
+        case notSmaller(ratio: Double)
+        case readerFailed(String)
+        case writerFailed(String)
+    }
+
+    /// Encodes `input` to `output` (.mov). `progress` gets 0…1. Deletes `output` on any failure.
+    public static func encode(_ input: URL, to output: URL, settings: Settings,
+                              progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> Result {
+        let start = Date()
+        let info = try await VideoInfo.probe(input)
+        if info.isProRes { throw EncodeError.notSupported("ProRes") }
+        if info.isLog { throw EncodeError.notSupported("Log") }
+
+        let asset = AVURLAsset(url: input)
+        let tracks = try await asset.load(.tracks)
+        guard let videoTrack = tracks.first(where: { $0.mediaType == .video }) else { throw VideoInfo.ProbeError.noVideoTrack }
+        let audioTracks = tracks.filter { $0.mediaType == .audio }
+        let (natural, transform) = try await videoTrack.load(.naturalSize, .preferredTransform)
+        let metadata = try await asset.load(.metadata)
+
+        try? FileManager.default.removeItem(at: output)
+        let reader = try AVAssetReader(asset: asset)
+        let writer = try AVAssetWriter(outputURL: output, fileType: .mov)
+        writer.metadata = metadata
+        writer.shouldOptimizeForNetworkUse = false
+
+        // Video: decode to 4:2:0 (10-bit for HDR), encode HEVC.
+        let tenBit = info.isHDR || (info.bitsPerComponent ?? 8) > 8
+        let pixelFormat = tenBit ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+        let videoOut = AVAssetReaderTrackOutput(track: videoTrack, outputSettings: [
+            kCVPixelBufferPixelFormatTypeKey as String: pixelFormat,
+        ])
+        videoOut.alwaysCopiesSampleData = false
+        var color: [String: Any] = [:]
+        if let p = info.colorPrimaries { color[AVVideoColorPrimariesKey] = p }
+        if let t = info.transferFunction { color[AVVideoTransferFunctionKey] = t }
+        if let m = info.yCbCrMatrix { color[AVVideoYCbCrMatrixKey] = m }
+        var videoSettings: [String: Any] = [
+            AVVideoCodecKey: AVVideoCodecType.hevc,
+            AVVideoWidthKey: Int(natural.width),
+            AVVideoHeightKey: Int(natural.height),
+            AVVideoCompressionPropertiesKey: [
+                AVVideoAverageBitRateKey: Int(settings.videoBitrate),
+                AVVideoExpectedSourceFrameRateKey: max(1, Int(info.frameRate.rounded())),
+                AVVideoProfileLevelKey: tenBit ? (kVTProfileLevel_HEVC_Main10_AutoLevel as String)
+                                               : (kVTProfileLevel_HEVC_Main_AutoLevel as String),
+                AVVideoAllowFrameReorderingKey: true,
+            ] as [String: Any],
+        ]
+        if color.count == 3 { videoSettings[AVVideoColorPropertiesKey] = color }
+        let videoIn = AVAssetWriterInput(mediaType: .video, outputSettings: videoSettings)
+        videoIn.transform = transform
+        videoIn.expectsMediaDataInRealTime = false
+
+        guard reader.canAdd(videoOut), writer.canAdd(videoIn) else { throw EncodeError.notSupported("video track") }
+        reader.add(videoOut)
+        writer.add(videoIn)
+
+        // Audio: passthrough.
+        var pairs: [(AVAssetReaderOutput, AVAssetWriterInput)] = [(videoOut, videoIn)]
+        for track in audioTracks {
+            let hint = try await track.load(.formatDescriptions).first
+            let out = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
+            let inp = AVAssetWriterInput(mediaType: .audio, outputSettings: nil, sourceFormatHint: hint)
+            inp.expectsMediaDataInRealTime = false
+            guard reader.canAdd(out), writer.canAdd(inp) else { continue }
+            reader.add(out)
+            writer.add(inp)
+            pairs.append((out, inp))
+        }
+
+        guard reader.startReading() else { throw EncodeError.readerFailed(reader.error.map { "\($0)" } ?? "start") }
+        guard writer.startWriting() else { throw EncodeError.writerFailed(writer.error.map { "\($0)" } ?? "start") }
+        writer.startSession(atSourceTime: .zero)
+
+        let cancelled = Flag()
+        let duration = max(info.duration, 0.001)
+        do {
+            try await withTaskCancellationHandler {
+                try await withThrowingTaskGroup(of: Void.self) { group in
+                    for (i, (out, inp)) in pairs.enumerated() {
+                        group.addTask {
+                            await pump(out, into: inp, queue: DispatchQueue(label: "reclaim.encode.\(i)"), cancelled: cancelled) { t in
+                                if i == 0 { progress(min(1, t / duration)) }
+                            }
+                        }
+                    }
+                    try await group.waitForAll()
+                }
+            } onCancel: {
+                cancelled.set()
+            }
+            if cancelled.isSet || Task.isCancelled { throw CancellationError() }
+            if reader.status == .failed { throw EncodeError.readerFailed(reader.error.map { "\($0)" } ?? "unknown") }
+            await writer.finishWriting()
+            if writer.status != .completed { throw EncodeError.writerFailed(writer.error.map { "\($0)" } ?? "\(writer.status.rawValue)") }
+        } catch {
+            reader.cancelReading()
+            if writer.status == .writing { writer.cancelWriting() }
+            try? FileManager.default.removeItem(at: output)
+            throw error
+        }
+
+        let outBytes = (try FileManager.default.attributesOfItem(atPath: output.path)[.size] as? NSNumber)?.int64Value ?? 0
+        let result = Result(output: output, inputBytes: info.fileBytes, outputBytes: outBytes,
+                            seconds: Date().timeIntervalSince(start), droppedTracks: info.otherTracks,
+                            droppedDolbyVision: info.hasDolbyVision)
+        if result.ratio > settings.maximumOutputRatio {
+            try? FileManager.default.removeItem(at: output)
+            throw EncodeError.notSmaller(ratio: result.ratio)
+        }
+        return result
+    }
+
+    /// Copies samples from a reader output into a writer input until the output is drained,
+    /// the writer refuses a sample, or the encode is cancelled; then marks the input finished.
+    private static func pump(_ out: AVAssetReaderOutput, into inp: AVAssetWriterInput, queue: DispatchQueue,
+                             cancelled: Flag, time: @escaping @Sendable (Double) -> Void) async {
+        let box = UncheckedBox((out, inp))
+        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+            let done = Flag()
+            box.value.1.requestMediaDataWhenReady(on: queue) {
+                let (out, inp) = box.value
+                func finish() {
+                    guard !done.isSet else { return }
+                    done.set()
+                    inp.markAsFinished()
+                    c.resume()
+                }
+                while inp.isReadyForMoreMediaData {
+                    if cancelled.isSet { return finish() }
+                    guard let sample = out.copyNextSampleBuffer() else { return finish() }  // drained or reader failed
+                    time(CMSampleBufferGetPresentationTimeStamp(sample).seconds)
+                    if !inp.append(sample) { return finish() }                               // writer failed
+                }
+                // Not ready for more: AVFoundation calls this block again later.
+            }
+        }
+    }
+
+    final class Flag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value = false
+        var isSet: Bool { lock.withLock { value } }
+        func set() { lock.withLock { value = true } }
+    }
+
+    final class UncheckedBox<T>: @unchecked Sendable {
+        let value: T
+        init(_ v: T) { value = v }
+    }
+}
