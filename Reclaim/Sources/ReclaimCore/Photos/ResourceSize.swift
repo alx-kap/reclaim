@@ -9,9 +9,10 @@ public enum ResourceSize {
         return nil
     }
 
-    /// Whether the resource's file is on this Mac (undocumented "locallyAvailable" key).
+    /// Whether the resource's file is on this Mac (undocumented; getter is `isLocallyAvailable`,
+    /// so KVC key "locallyAvailable" works but `responds(to: "locallyAvailable")` is false).
     public static func isLocal(_ resource: PHAssetResource) -> Bool? {
-        guard resource.responds(to: NSSelectorFromString("locallyAvailable")) else { return nil }
+        guard resource.responds(to: NSSelectorFromString("isLocallyAvailable")) else { return nil }
         return (resource.value(forKey: "locallyAvailable") as? NSNumber)?.boolValue
     }
 }

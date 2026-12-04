@@ -74,16 +74,25 @@ public enum MessagesProbe {
             var notOnDiskWithBytes = 0
             let home = FileManager.default.homeDirectoryForCurrentUser.path
             let t1 = clock.now
-            try db.query("SELECT filename, COALESCE(total_bytes,0) FROM attachment") { row in
+            var crossTab: [Int64: [Tally]] = [:]
+            var referenced = Set<String>()
+            try db.query("SELECT filename, COALESCE(total_bytes,0), COALESCE(transfer_state,-99) FROM attachment") { row in
                 let bytes = row.int(1)
-                guard var path = row.string(0), !path.isEmpty else { noFilename.add(bytes); return }
+                let state = row.int(2)
+                if crossTab[state] == nil { crossTab[state] = [Tally(), Tally(), Tally()] }
+                guard var path = row.string(0), !path.isEmpty else {
+                    noFilename.add(bytes); crossTab[state]![2].add(bytes); return
+                }
                 if path.hasPrefix("~") { path = home + path.dropFirst() }
                 var st = stat()
+                referenced.insert(path)
                 if lstat(path, &st) == 0 {
+                    crossTab[state]![0].add(bytes)
                     onDisk.add(bytes)
                     onDiskActual += Int64(st.st_size)
                     if Int64(st.st_size) != bytes { sizeMismatch += 1 }
                 } else {
+                    crossTab[state]![1].add(bytes)
                     notOnDisk.add(bytes)
                     if bytes > 0 { notOnDiskWithBytes += 1 }
                 }
@@ -92,11 +101,21 @@ public enum MessagesProbe {
             r.add("File exists on this Mac: \(onDisk.text) (actual file sizes \(SpikeReport.gb(onDiskActual)); size ≠ total_bytes for \(sizeMismatch))")
             r.add("File missing: \(notOnDisk.text); of which total_bytes > 0: \(notOnDiskWithBytes)")
             r.add("No filename: \(noFilename.text)")
+            r.add("transfer_state × file status (exists / missing / no filename):")
+            for (state, t) in crossTab.sorted(by: { $0.key < $1.key }) {
+                r.add("  \(state): \(t[0].text) / \(t[1].text) / \(t[2].text)")
+            }
+            r.add("(none)-MIME attachments by UTI (top 5):")
+            try db.query("SELECT COALESCE(uti,'NULL'), COUNT(*), COALESCE(SUM(total_bytes),0) FROM attachment WHERE mime_type IS NULL GROUP BY 1 ORDER BY 3 DESC LIMIT 5") {
+                r.add("  \($0.string(0) ?? "?"): \($0.int(1)) items, \(SpikeReport.gb($0.int(2)))")
+            }
             r.add("On-disk check time: \(SpikeReport.secs(clock.now - t1))")
 
             let t2 = clock.now
-            let (files, alloc) = directorySize(FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Messages/Attachments"))
+            let (files, alloc, unref) = directorySize(FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Messages/Attachments"), referenced: referenced)
             r.add("~/Library/Messages/Attachments: \(files) files, \(SpikeReport.gb(alloc)) allocated (\(SpikeReport.secs(clock.now - t2)))")
+            r.add("Files not referenced by any attachment row, by extension (top 8):")
+            for (ext, t) in unref.sorted(by: { $0.value.bytes > $1.value.bytes }).prefix(10) { r.add("  .\(ext): \(t.text)") }
 
             r.add("")
             r.add("By year (attachment created_date):")
@@ -149,16 +168,26 @@ public enum MessagesProbe {
         }
     }
 
-    static func directorySize(_ url: URL) -> (Int, Int64) {
+    static func directorySize(_ url: URL, referenced: Set<String>) -> (Int, Int64, [String: Tally]) {
+        var unref: [String: Tally] = [:]
+        let referencedDirs = Set(referenced.map { ($0 as NSString).deletingLastPathComponent })
         let keys: [URLResourceKey] = [.totalFileAllocatedSizeKey, .isRegularFileKey]
-        guard let e = FileManager.default.enumerator(at: url, includingPropertiesForKeys: keys) else { return (0, 0) }
+        guard let e = FileManager.default.enumerator(at: url, includingPropertiesForKeys: keys) else { return (0, 0, [:]) }
         var files = 0
         var bytes: Int64 = 0
         for case let f as URL in e {
             guard let v = try? f.resourceValues(forKeys: Set(keys)), v.isRegularFile == true else { continue }
             files += 1
-            bytes += Int64(v.totalFileAllocatedSize ?? 0)
+            let b = Int64(v.totalFileAllocatedSize ?? 0)
+            bytes += b
+            if !referenced.contains(f.path) {
+                let ext = f.pathExtension.lowercased()
+                unref[ext, default: Tally()].add(b)
+                // Is there a referenced file in the same folder (e.g. Live Photo .mov next to its .heic)?
+                let dir = f.deletingLastPathComponent().path
+                if referencedDirs.contains(dir) { unref[ext + " (next to a referenced file)", default: Tally()].add(b) }
+            }
         }
-        return (files, bytes)
+        return (files, bytes, unref)
     }
 }

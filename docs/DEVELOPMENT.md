@@ -12,6 +12,9 @@ swift test --scratch-path ~/Library/Caches/Reclaim/swiftpm-test
 ```
 The repo lives in iCloud Drive (for backup). SwiftPM output therefore goes to `~/Library/Caches/Reclaim/`, because codesign fails on iCloud's extended attributes and build output shouldn't sync. To use Xcode for debugging, open `Reclaim/Package.swift`; but test anything permission-related with the app bundle from `build.sh`, since privacy prompts need the bundle's Info.plist.
 
+## Spike runner (M1)
+`open -n -F ~/Library/Caches/Reclaim/build/Reclaim.app --args --spike` runs the S1–S4 probes and writes an aggregate-only report to `~/Library/Caches/Reclaim/spikes/`. Add `--no-photos` to skip the Photos scan. Use `-n -F`: plain `open … --args` once launched the app without its arguments.
+
 ## Stable signing (do this once)
 macOS remembers permissions (Photos, Full Disk Access, Contacts) per code signature. Ad-hoc signatures change on every build, so without this you'd re-grant Full Disk Access after every rebuild.
 

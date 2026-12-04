@@ -34,7 +34,9 @@ public enum PhotosProbe {
         r.add("Fetch time: \(SpikeReport.secs(fetchTime))")
 
         var byMedia: [String: Tally] = [:]
-        var bySource: [String: Int] = [:]
+        var bySource: [String: Tally] = [:]
+        var zeroByType: [Int: Int] = [:]
+        var zeroLocal = 0
         var byResourceType: [Int: Tally] = [:]
         var localByType: [Int: Tally] = [:]
         var remoteByType: [Int: Tally] = [:]
@@ -63,7 +65,7 @@ public enum PhotosProbe {
                         guard let b = ResourceSize.bytes(of: res) else {
                             missingSize.add(0); continue
                         }
-                        if b == 0 { zeroSize += 1 }
+                        if b == 0 { zeroSize += 1; zeroByType[t, default: 0] += 1; if ResourceSize.isLocal(res) == true { zeroLocal += 1 } }
                         assetBytes += b
                         byResourceType[t, default: Tally()].add(b)
                         switch ResourceSize.isLocal(res) {
@@ -74,7 +76,7 @@ public enum PhotosProbe {
                     }
                     grand += assetBytes
                     byMedia[mediaName(asset.mediaType), default: Tally()].add(assetBytes)
-                    bySource[sourceName(asset.sourceType), default: 0] += 1
+                    bySource[sourceName(asset.sourceType), default: Tally()].add(assetBytes)
                     if asset.isHidden { hidden += 1 }
                     if asset.isFavorite { favorite += 1 }
                     if asset.hasAdjustments { edited += 1 }
@@ -111,7 +113,10 @@ public enum PhotosProbe {
         r.add("")
         r.add("By media type:")
         for (k, v) in byMedia.sorted(by: { $0.value.bytes > $1.value.bytes }) { r.add("  \(k): \(v.text)") }
-        r.add("By source type: " + bySource.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))
+        r.add("By source type: " + bySource.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value.text)" }.joined(separator: "; "))
+        r.add("fileSize 0 and locally available: \(zeroLocal)")
+        r.add("fileSize 0 by resource type: " + zeroByType.sorted { $0.key < $1.key }.map { "\(resourceName($0.key)) \($0.value)" }.joined(separator: ", "))
+        r.add("PHAssetResource selectors mentioning local/avail/cloud: \(resourceSelectors())")
         r.add("Hidden \(hidden), favorite \(favorite), edited \(edited), in a burst \(burstMembers)")
         r.add("Burst frames: user-picked \(burstUserPick.text); auto-picked only \(burstAutoPick.text); no pick \(burstUnpicked.text); representsBurst=true on \(burstRepresentatives)")
         r.add("")
@@ -123,6 +128,16 @@ public enum PhotosProbe {
         r.add("")
         r.add("Subtypes:")
         for (k, v) in subtypes.sorted(by: { $0.value.bytes > $1.value.bytes }) { r.add("  \(k): \(v.text)") }
+    }
+
+    /// Lists PHAssetResource instance methods that might tell whether a file is on this Mac.
+    static func resourceSelectors() -> String {
+        var count: UInt32 = 0
+        guard let methods = class_copyMethodList(PHAssetResource.self, &count) else { return "none" }
+        defer { free(methods) }
+        let names = (0..<Int(count)).map { NSStringFromSelector(method_getName(methods[$0])) }
+        let hits = names.filter { n in ["local", "avail", "cloud", "size"].contains { n.lowercased().contains($0) } }
+        return hits.sorted().joined(separator: ", ")
     }
 
     static func mediaName(_ t: PHAssetMediaType) -> String {

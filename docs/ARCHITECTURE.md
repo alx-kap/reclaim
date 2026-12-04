@@ -22,10 +22,11 @@ Persistent data lives in `~/Library/Application Support/Reclaim/` (`index.sqlite
 
 ## Photos (PhotoKit on macOS)
 - Access: `PHPhotoLibrary.requestAuthorization(for: .readWrite)`. PhotoKit only sees the **System Photo Library**.
-- Enumerate: `PHAsset.fetchAssets(with: options)` with `includeAllBurstAssets = true`, `includeHiddenAssets = true`. To include Shared Library items, set `includeAssetSourceTypes` explicitly **(verify the right option on macOS 27)**.
+- Enumerate: `PHAsset.fetchAssets(with: options)` with `includeAllBurstAssets = true`, `includeHiddenAssets = true`. Set `includeAssetSourceTypes = [.typeUserLibrary, .typeCloudShared, .typeiTunesSynced]` explicitly: the default leaves out Shared Album (`.typeCloudShared`) items. Count and report Shared Album items separately (see Verified, S1). How Shared *Library* items show up is still unknown (none seen on this Mac).
 - Per-asset resources: `PHAssetResource.assetResources(for:)` → `.type` (`.photo`, `.video`, `.pairedVideo` (Live Photo), `.fullSizePhoto`/`.fullSizeVideo` (edited renders), `.alternatePhoto` (RAW+JPEG), `.adjustmentData`, …), `uniformTypeIdentifier`, `originalFilename`.
-- Size: `resource.value(forKey: "fileSize") as? Int64` — undocumented KVC key, widely used. Wrap it in one function so it can be replaced. **(verify for iCloud-only originals)**
-- Useful properties: `mediaType`, `mediaSubtypes` (`.photoLive`, `.photoScreenshot`, `.photoHDR`, `.videoHighFrameRate` (slo-mo), `.videoTimelapse`, `.videoCinematic`, `.spatialMedia` **(verify name)**), `burstIdentifier`, `representsBurst`, `burstSelectionTypes` (`.autoPick`, `.userPick`), `isFavorite`, `isHidden`, `hasAdjustments`, `creationDate`, `location`, `pixelWidth/Height`, `duration`, `sourceType`.
+- Size: `resource.value(forKey: "fileSize")` — undocumented KVC key, wrapped in `ResourceSize.bytes(of:)`. Works for iCloud-only originals; a few iCloud-only resources report 0 (see Verified, S1), so treat 0 as "unknown", not "empty".
+- On this Mac or not: undocumented `isLocallyAvailable` getter (KVC key `locallyAvailable`), wrapped in `ResourceSize.isLocal(_:)`. Also present: `isInCloud`, `dataSize`.
+- Useful properties: `mediaType`, `mediaSubtypes` (`.photoLive`, `.photoScreenshot`, `.photoHDR`, `.videoHighFrameRate` (slo-mo), `.videoTimelapse`, `.videoCinematic`, `.spatialMedia`), `burstIdentifier`, `representsBurst`, `burstSelectionTypes` (`.autoPick`, `.userPick`), `isFavorite`, `isHidden`, `hasAdjustments`, `creationDate`, `location`, `pixelWidth/Height`, `duration`, `sourceType`.
 - Album membership: `PHAssetCollection.fetchAssetCollectionsContainingAsset(_:with: .album, options:)` — expensive per asset; for the scan, instead iterate user albums once and build an asset→albums map.
 - Download originals: `PHAssetResourceManager.default().writeData(for:toFile:options:)` with `isNetworkAccessAllowed = true` and a `progressHandler`. On an "Optimize Mac Storage" library most originals are iCloud-only.
 - Create: `PHAssetCreationRequest.forAsset()` + `addResource(with: .photo/.video/.pairedVideo, fileURL:, options:)`; set `creationDate`, `location`, `isFavorite`, `isHidden`. Add to albums with `PHAssetCollectionChangeRequest(for: album)?.addAssets(...)` using the placeholder.
@@ -76,7 +77,7 @@ planned → downloaded → transformed → fileVerified → created → assetVer
 ## Messages (chat.db)
 - Location: `~/Library/Messages/chat.db` (+ `chat.db-wal`, `chat.db-shm`); attachments under `~/Library/Messages/Attachments/xx/yy/<GUID>/<filename>`. Reading requires **Full Disk Access** for Reclaim.app (no sandbox).
 - **Read procedure:** copy the three files to a temp dir, open the copy with `sqlite3_open_v2(path, &db, SQLITE_OPEN_READONLY, nil)`. Never open the live DB for writing; never modify anything under `~/Library/Messages`.
-- Schema (reference: ReagentX/imessage-exporter source) **(verify columns on macOS 27 in S2)**:
+- Schema (reference: ReagentX/imessage-exporter source; all listed columns confirmed on macOS 27.2, S2):
   - `attachment`: `ROWID, guid, created_date, filename, uti, mime_type, transfer_state, is_outgoing, transfer_name, total_bytes, is_sticker, hide_attachment`
   - `message`: `ROWID, guid, handle_id, is_from_me, date, cache_has_attachments, …`
   - `chat`: `ROWID, guid, chat_identifier, display_name, style` (43 = group, 45 = one-to-one)
@@ -94,7 +95,9 @@ JOIN chat_message_join cmj ON cmj.message_id = m.ROWID
 JOIN chat c ON c.ROWID = cmj.chat_id;
 ```
 - Dates: since 2001-01-01, nanoseconds on modern macOS (`AppleDate.date(fromChatDB:)`).
-- `filename` starts with `~` — expand with the user's home. `isOnDisk` = file exists at that path.
+- `filename` starts with `~` — expand with the user's home. `isOnDisk` = file exists at that path. Attachments that were never downloaded have `filename` NULL and `transfer_state` 0 but keep `total_bytes`.
+- **`total_bytes` undercounts Live Photos:** the paired `.mov` sits next to the `.heic` in the same `<GUID>` folder and has no attachment row of its own. Messages bytes must be measured on disk per attachment folder (file + siblings), falling back to `total_bytes` when the file isn't on this Mac.
+- Rows with `mime_type` NULL and a `dyn.…` UTI, mostly `hide_attachment = 1`, are link-preview payloads (~13.5k rows, ~2.3 GB here). Count them as "link previews", not as media.
 - Deletion: only via Messages UI (conversation → Info → Photos/Files) or System Settings → General → Storage → Messages. With Messages in iCloud on, those deletions sync to all devices and can't be undone. Deleting files in Finder frees only local disk and can leave broken placeholders.
 - Opening a conversation: no documented URL for an existing conversation. `imessage://<handle>` / `sms:<handle>` may open a compose window to that person — test on macOS 27; otherwise show copyable instructions.
 - Names: `CNContactStore` lookup by normalized phone/email (Contacts permission optional).
@@ -129,3 +132,31 @@ user_quota_snapshots(taken_at, photos_gb, messages_gb, backups_gb, other_gb, pla
 ## Verified on this Mac
 _(macOS 27.2.1, Xcode 27.0, Swift 6.4 — add findings with dates)_
 - 2026-12-03: scaffold builds with SwiftPM; Swift Testing works via `swift test`.
+- 2026-12-03: codesign fails on an app bundle inside iCloud Drive (iCloud re-adds `com.apple.FinderInfo` to bundle folders), so `build.sh` puts the bundle in `~/Library/Caches/Reclaim/build/`.
+- 2026-12-03: `open Reclaim.app --args --spike` dropped the arguments once (the app opened in normal mode); `open -n -F … --args …` passes them reliably.
+
+**S1 — PhotoKit sizes (2026-12-03, real library)**
+- Counts: 19,317 with default options; 19,323 with `includeAllBurstAssets` + `includeHiddenAssets` (+6 burst frames, 0 hidden); 21,178 when `includeAssetSourceTypes` also adds `.typeCloudShared` (+1,855 Shared Album items, 3.46 GB). No `.typeiTunesSynced` items.
+- Speed: `fetchAssets` is lazy (~0 s). Walking every asset's `assetResources` + `fileSize` + `isLocallyAvailable` takes **~26 s for 21k assets (~800 assets/s)**, single thread. Fine for a full scan; incremental rescans are still worth it.
+- `fileSize` is present on every resource (40,086), **including iCloud-only originals** (325 GB of iCloud-only video has sizes). But 2,703 resources report 0 bytes (1,600 photo, 969 pairedVideo, 134 video), all of them iCloud-only. Treat 0 as unknown and estimate it (e.g. from pixel size or duration), flagged in the UI.
+- Library total: own library (`.typeUserLibrary`) **430.7 GB** across all resources vs Apple's ≈400 GB (+8%, within the 10% target). Includes edited renders (`fullSize*`, 17.7 GB) and before any estimate for the 0-byte resources. Shared Album items: 3.46 GB.
+- Split: video 356.5 GB (2,549 items; the `.video` resource alone is 344.7 GB, 93% of it iCloud-only), images 77.6 GB. Live Photo paired videos 35.6 GB. Edited items 2,948.
+- Subtypes: Live 10,434 (57.7 GB incl. stills), Cinematic 63 (6.7 GB), slo-mo 41 (2.0 GB), screen recordings 18 (1.6 GB), screenshots 343 (1.0 GB), spatial 2. Only 8 burst frames and no RAW to speak of (4 `alternatePhoto`), so M4 bursts and M6 RAW are small levers here.
+- Unknown resource types seen: raw values 16 (2,025, tiny) and 110 (6, tiny). Ignore them in totals except bytes.
+
+**S2 — chat.db (2026-12-03)**
+- All expected columns exist on macOS 27.2 (attachment has 27 columns, message 103). Snapshot copy of chat.db (705 MB) + WAL + SHM is near-instant; a read-only open of the copy sees un-checkpointed WAL rows (unit-tested).
+- 367k messages, 2,081 chats, 1,658 handles, 40,971 attachments. `SUM(total_bytes)` = **148.0 GB**; only 120 rows have 0, none NULL.
+- **Not-downloaded attachments keep `total_bytes`:** 864 rows with `transfer_state` 0 and no `filename` total 10.2 GB. `transfer_state` 5 = downloaded (39,870 on disk, 136.8 GB).
+- On disk: `~/Library/Messages/Attachments` holds 50,913 files, 166.0 GB allocated. 8,520 `.mov` files (43.4 GB) have no attachment row; 6,919 of them (33.9 GB) sit next to a referenced file — Live Photo videos (see Messages section above). The other ~9.5 GB of unreferenced files are probably leftovers.
+- Totals vs Apple's 217 GB: total_bytes 148 GB + Live Photo videos 34 GB ≈ 182 GB (+ other unreferenced files ≈ 192 GB). **~25–35 GB is still unexplained** (open question: older history only in iCloud? stale Apple figure?). Attachments start in 2019.
+- Per year: 5–27 GB/year since 2019; 2023–2026 are 23–27 GB each. Video is 94 GB of the 148 GB. Top conversation 21.8 GB; top 10 ≈ 75 GB.
+- 266 attachment rows have no message; 467 aren't reachable through chat joins. The main query loses ~1% of rows; fine for M1.
+
+**S3 — Full Disk Access (2026-12-03)**
+- `FullDiskAccess.check()` (open chat.db `O_RDONLY`; EPERM/EACCES → denied) reports correctly. There is no system prompt for FDA: the user adds the app in System Settings; the app can only open the pane (`x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles`).
+- With the self-signed "Reclaim Dev" identity, FDA **persisted across three rebuilds**.
+
+**S4 — Contacts (2026-12-03)**
+- `CNContactStore` loads 126 contacts in ~0.1 s. Digit matching with a last-9-digits fallback resolves only 192 of 1,658 handles, but those handles carry **79.0 of 80.0 GB** of incoming attachment bytes — most unresolved handles are one-off senders. Good enough; no phone-number library needed.
+- Attachments sent by the user have no sender handle (`is_from_me`), so per-person bytes must come from the chat's participants, not `message.handle_id`.
