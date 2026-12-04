@@ -23,6 +23,14 @@ _Created 2026-12-03 from the planning conversation and competitor research (`doc
 
 M2 and M3 were swapped after the M1 audit (2026-12-03): video re-encode is the largest lever (~231 GB of 431 GB Photos) and deletes nothing; Messages levers (86 GB large videos, 121 GB older than a year) all need the user to delete in Messages.
 
+### Resume here (updated 2026-12-03, end of session)
+- **Branches:** `m1-audit` = M1 complete (not merged into `main`, nothing pushed). `m3-reencode` (branched from `m1-audit`) = current work. Working tree clean.
+- **Waiting on the author:** look at the calibration stills (`open ~/Library/Caches/Reclaim/calibration`, left = original, right = re-encode; 9–12 are 720p and scored lowest, 10 worst; 3–4 are 4K HDR and best) and say whether quality is acceptable.
+- **Next step (proposed, not done):** raise 720p and 1080p60 targets in `Estimates/BitrateTable.swift` (extra for HDR), add a floor so the target is never below ~25% of the source bitrate (`VideoReencoder.Settings.forVideo`), re-run the same 13 samples: `open -n -F ~/Library/Caches/Reclaim/build/Reclaim.app --args --spike --calibrate`, compare PSNR (aim ≥ 35 dB min) and the stills.
+- **Then:** find out what the dropped `meta` tracks and Dolby Vision metadata mean for Photos; then the replace engine + journal, which needs the separate "Reclaim Test" macOS account (DEVELOPMENT.md) — ask the author to create it first.
+- **Open questions:** Messages measures 148 GB vs Apple's 217 GB (~69 GB unexplained; does the iPhone's Messages history go back before 2019?). The author hasn't typed Apple's figures into the Overview yet.
+- **Dev tools:** spike modes in `Sources/Reclaim/SpikeView.swift` (`--spike` plus `--calibrate`, `--estimate`, `--index`, `--scan-photos`, `--scan-messages`, `--export`); reports go to `~/Library/Caches/Reclaim/spikes/`. Always launch with `open -n -F`. Tests: 44, run `swift test` with the scratch path from CLAUDE.md (video tests take ~10 s).
+
 ### Session log
 _Append one line per work session: date, what was done, what's next, open questions._
 - 2026-12-03 — Planning, competitor research, scaffold. Next: M1 spikes S1–S4.
