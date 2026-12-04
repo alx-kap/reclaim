@@ -5,8 +5,14 @@ import ReclaimCore
 struct ReclaimApp: App {
     var body: some Scene {
         WindowGroup("Reclaim") {
-            PlaceholderView()
-                .frame(minWidth: 720, minHeight: 480)
+            Group {
+                if CommandLine.arguments.contains("--spike") {
+                    SpikeView()
+                } else {
+                    PlaceholderView()
+                }
+            }
+            .frame(minWidth: 720, minHeight: 480)
         }
     }
 }

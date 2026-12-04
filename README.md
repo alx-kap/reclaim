@@ -18,7 +18,7 @@ Nothing is changed or deleted without your confirmation. Everything runs on your
 Requires macOS 15+ and Xcode (or the Swift toolchain).
 ```bash
 cd Reclaim && ./build.sh
-open build/Reclaim.app
+open ~/Library/Caches/Reclaim/build/Reclaim.app
 ```
 
 ## License

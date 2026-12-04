@@ -10,8 +10,8 @@ Reclaim is a native macOS app (SwiftUI, Swift 6 toolchain, macOS 15+) that helps
 
 ## Build & test
 ```bash
-cd Reclaim && ./build.sh          # builds Reclaim/build/Reclaim.app
-open Reclaim/build/Reclaim.app
+cd Reclaim && ./build.sh          # builds ~/Library/Caches/Reclaim/build/Reclaim.app
+open ~/Library/Caches/Reclaim/build/Reclaim.app
 cd Reclaim && swift test --scratch-path ~/Library/Caches/Reclaim/swiftpm-test
 ```
 SwiftPM scratch paths live in `~/Library/Caches/Reclaim/` because this repo is inside iCloud Drive (codesign fails on iCloud xattrs, and build output must not sync). Never put build output, caches, downloaded originals or temp media inside the repo.

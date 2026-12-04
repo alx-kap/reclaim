@@ -6,8 +6,8 @@ macOS 15+ (developed on macOS 27.2), Xcode 27 / Swift 6.4. No third-party depend
 ## Build, run, test
 ```bash
 cd Reclaim
-./build.sh                  # → build/Reclaim.app   (add --universal for arm64 + x86_64)
-open build/Reclaim.app
+./build.sh                  # → ~/Library/Caches/Reclaim/build/Reclaim.app (outside iCloud Drive)   (add --universal for arm64 + x86_64)
+open ~/Library/Caches/Reclaim/build/Reclaim.app
 swift test --scratch-path ~/Library/Caches/Reclaim/swiftpm-test
 ```
 The repo lives in iCloud Drive (for backup). SwiftPM output therefore goes to `~/Library/Caches/Reclaim/`, because codesign fails on iCloud's extended attributes and build output shouldn't sync. To use Xcode for debugging, open `Reclaim/Package.swift`; but test anything permission-related with the app bundle from `build.sh`, since privacy prompts need the bundle's Info.plist.
@@ -18,7 +18,7 @@ macOS remembers permissions (Photos, Full Disk Access, Contacts) per code signat
 1. Open **Keychain Access** → menu **Keychain Access → Certificate Assistant → Create a Certificate…**
 2. Name: `Reclaim Dev` · Identity Type: **Self Signed Root** · Certificate Type: **Code Signing** → Create.
 3. Rebuild. `build.sh` finds the identity automatically and prints `Signed with "Reclaim Dev"`.
-4. Grant Full Disk Access once: System Settings → Privacy & Security → Full Disk Access → + → `Reclaim/build/Reclaim.app`.
+4. Grant Full Disk Access once: System Settings → Privacy & Security → Full Disk Access → + → `~/Library/Caches/Reclaim/build/Reclaim.app` (press ⌘⇧G in the file dialog and paste the path).
 
 (Override the identity with `RECLAIM_SIGN_ID="..." ./build.sh`.)
 

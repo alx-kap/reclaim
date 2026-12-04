@@ -17,7 +17,9 @@ FLAGS=(-c release --scratch-path "$SCRATCH")
 swift build "${FLAGS[@]}"
 BIN="$(swift build "${FLAGS[@]}" --show-bin-path)/Reclaim"
 
-APP=build/Reclaim.app
+# The bundle also lives outside iCloud Drive: iCloud re-adds com.apple.FinderInfo to
+# bundle folders inside it, and codesign rejects that ("detritus not allowed").
+APP=~/Library/Caches/Reclaim/build/Reclaim.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/"
@@ -35,4 +37,4 @@ else
   codesign --force --sign - "$APP"
   echo "Ad-hoc signed: macOS will ask for permissions again after each rebuild (see docs/DEVELOPMENT.md)."
 fi
-echo "Built $PWD/$APP"
+echo "Built $APP"

@@ -1,0 +1,68 @@
+import AppKit
+import ReclaimCore
+import SwiftUI
+
+/// Runs the M1 spikes (S1–S4) when launched with `--spike` and writes a plain-text report to
+/// ~/Library/Caches/Reclaim/spikes/. Launch: `open Reclaim.app --args --spike`.
+/// Temporary: removed once M1's real scanners land.
+struct SpikeView: View {
+    @State private var status = "Starting…"
+    @State private var report = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(status).font(.headline)
+            ScrollView {
+                Text(report).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            HStack {
+                Button("Open Full Disk Access settings") { NSWorkspace.shared.open(FullDiskAccess.settingsURL) }
+                Spacer()
+            }
+        }
+        .padding()
+        .task { await run() }
+    }
+
+    private func run() async {
+        let r = SpikeReport()
+        r.add("# Reclaim spike report \(Date().formatted(.iso8601))")
+        r.add("macOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
+        let skipPhotos = CommandLine.arguments.contains("--no-photos")
+
+        status = "Requesting Photos access…"
+        if !skipPhotos { _ = await PhotosProbe.requestAccess() }
+        status = "Requesting Contacts access…"
+        var resolver: ContactNameResolver?
+        if await ContactNameResolver.requestAccess() {
+            let c = ContactNameResolver()
+            let t = ContinuousClock().now
+            if (try? c.load()) != nil {
+                resolver = c
+                r.add("Contacts load time: \(ContinuousClock().now - t)")
+            }
+        }
+
+        status = "Messages…"
+        await Task.detached { MessagesProbe.run(into: r, contacts: resolver) }.value
+        report = r.text
+        if !skipPhotos {
+            status = "Scanning Photos…"
+            await Task.detached {
+                PhotosProbe.run(into: r) { done, total in
+                    if done % 5000 == 0 || done == total {
+                        Task { @MainActor in status = "Scanning Photos… \(done)/\(total)" }
+                    }
+                }
+            }.value
+        }
+        report = r.text
+
+        let dir = ReclaimPaths.caches.appending(path: "spikes")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let file = dir.appending(path: "report-\(Int(Date().timeIntervalSince1970)).txt")
+        try? r.text.write(to: file, atomically: true, encoding: .utf8)
+        status = "Done — \(file.path)"
+    }
+}
