@@ -130,6 +130,8 @@ private struct ReviewStep: View {
                 }
                 .buttonStyle(.plain)
                 .help(n < g.entries.count ? "Select all" : "Select none")
+                .accessibilityLabel("Select \(title)")
+                .accessibilityValue(n == 0 ? "none" : n == g.entries.count ? "all" : "some")
                 Avatar(title: title, isGroup: chat?.isGroup ?? false)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).lineLimit(1)
