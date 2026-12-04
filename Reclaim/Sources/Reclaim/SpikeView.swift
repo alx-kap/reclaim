@@ -63,6 +63,12 @@ struct SpikeView: View {
             save(r)
             return
         }
+        if args.contains("--gone-detail") {
+            await GoneDetail.run(into: r)
+            report = r.text
+            save(r)
+            return
+        }
         if args.contains("--gone-report") {
             await GoneReport.run(into: r)
             report = r.text
