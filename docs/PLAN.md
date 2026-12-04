@@ -4,21 +4,72 @@ _Created 2026-12-03 from the planning conversation and competitor research (`doc
 
 ## Status
 - [x] **M0 — Project scaffold** (2026-12-03): Swift package (`ReclaimCore` + `Reclaim` app + tests), `build.sh`, Info.plist, docs.
-- [ ] **M1 — Read-only storage audit** ← **next**
+- [x] **M1 — Read-only storage audit** (2026-12-03, branch `m1-audit`, not merged)
+  - [x] Spikes S1–S4 (2026-12-03) — findings in ARCHITECTURE.md → Verified. Photos 430.7 GB measured (Apple ≈400); Messages 148 GB (`total_bytes`, which turned out to include Live Photo videos) vs Apple's 217 GB (69 GB gap open). Video dominates both: 357 GB in Photos, 94 GB in Messages.
+  - [x] 1 PhotoScanner (2026-12-03: `AssetRecord`/`ResourceRecord` model, batched `AsyncThrowingStream` scan with progress, cancellation and a user-album map; verified on the real library) · [x] 2 MessagesScanner (2026-12-03: snapshot → `AttachmentRecord`/`ConversationRecord`, on-disk check, Live Photo video and local-copy bytes, per-chat totals; fixture-tested; 5.5 s on the real data) · [x] 3 IndexStore (2026-12-03: SQLite cache + `AuditIndexer`; Photos incremental via persistent change tokens, Messages full rescan by design; cache loads in 0.04 s) · [x] 4 SavingsEstimator (2026-12-03: 8 levers with formulas and exclusions, Photos/Messages breakdowns; biggest: video re-encode ~231 GB, Messages large videos ~86 GB) · [x] 5 UI (2026-12-03: onboarding with the three permissions, Overview with Apple figures vs measured and ranked levers, Photos tab with types/years/largest 200 + detail, Messages tab with types/years/conversation table + largest attachments; checked on the real data) · [x] 6 Export (summary.md shareable without names; levers/photos/conversations CSV)
+- [x] **M3 — Replace engine + video re-encoder** (2026-12-04, branch `m3-reencode`, not merged). Closed by the author after the 10-video trial (plan said 20; 10 judged enough): all verified, savings −10.1% vs estimate. Open follow-ups: UI polish pass, guided undo for Shrunk videos, optional "worth it" bar (≥ ~25% saved)
+  - [x] Encoder pieces: original downloader, video probe, HEVC re-encoder, PSNR + side-by-side (2026-12-03, tested on synthetic videos)
+  - [x] Calibration, first pass on 13 real videos: ~207 GB projected (estimator 231 GB); quality too low at 720p/1080p60 HDR — tune the table (ARCHITECTURE.md → Verified)
+  - [x] Encoder comparison (2026-12-04): constant quality beats the fixed-bitrate table on size *and* quality; parallel encodes don't help (ARCHITECTURE.md → Verified)
+  - [x] Decision (author, 2026-12-04): **no 720p** (or SD) re-encoding; **quality picked per video** (batch default + per-video override)
+  - [x] Finer CQ sweep 0.45–0.575 (2026-12-04): ~210 / 184 / 140 / 116 / 93 GB; values are quantized (0.475 = 0.50)
+  - [x] Presets confirmed and wired (2026-12-04): Small 0.45 · Balanced 0.50 · High 0.55 (`ReencodeProfile`); estimator uses measured ratios, 4K/1080p only → **~184 GB** (Balanced) from 1,406 videos
+  - [x] Dropped `meta` tracks / Dolby Vision (2026-12-04): both are now carried over; verified on 8 real clips (`--spike --carryover`) and a timed-metadata unit test
+  - [x] Test setup (2026-12-04): `TestSetGuard` + registry; test-set import/remove spike (copies only, "Reclaim Test" album)
+  - [x] Replace engine + journal (2026-12-04): `Replace/ReplaceJournal` (SQLite, event log, never dropped) + `Replace/ReplaceEngine` (plan → download → encode → file check → create → asset check; delete originals as a separate, guarded, journaled call; resumable). First run: 6/6 test copies verified, 462 → 180 MB
+  - [x] Author checked the replacements in Photos and OK'd the first deletion (2026-12-04): 6 originals → Recently Deleted, 281.9 MB saved, replacements and real sources verified afterwards
+  - [x] Crash/resume test (2026-12-04): 5 crash points (`--crash-at`), every one resumed correctly, no duplicates, nothing lost
+  - [x] UI, functional first pass (2026-12-04): "Shrink Videos" tab — candidate list (test album only) with sizes and measured/estimated "after", batch quality + per-video menu, Select All, Shrink/Pause/Resume, live per-row status and progress rings, detail column with an animated "What happens" step list, 10-second Preview Quality + synced side-by-side Compare sheet, "ready and checked" banner → Remove Originals (confirmation + Apple's dialog), Shrunk and Not-included sections. Checked in the app: 5 test videos shrunk from the UI, preview + compare work
+  - [x] Full-length Compare and Undo for ready videos (2026-12-04): Compare plays the original and the new copy from Photos (`PHImageManager.requestAVAsset`) side by side with a shared scrubber, frame stepping and synced 2×/4× zoom; Undo deletes the new copy (journal `reverting` → `reverted`, guarded, Apple's confirmation) and keeps the original. Compare player now requests HDR (washed-out preview fixed, confirmed by the author)
+  - [x] Play button for Shrunk videos (2026-12-04): full-length player with scrubber, frame step, zoom (original is in Recently Deleted, which PhotoKit can't read)
+  - [x] Small gaps (2026-12-04): filters (resolution, age, size) and sort (biggest saving, largest, newest, oldest) — videos being worked on never hide; results summary after a run or removal (counts, saved, skipped/failed with reasons in a popover); a previewed video's download is reused (APFS clone) and preview files are cleared once the video is done. Checked in the app with 3 fresh test copies
+  - [ ] Guided undo for Shrunk videos (recover in Photos → Reclaim deletes the new copy); optional
+  - [ ] UI polish pass (author wants a professional, native feel with explanatory motion; deferred). Includes removing/minimizing the explanatory subtext throughout the app (e.g. the hint next to the quality picker): it reads as AI-written
 - [ ] M2 — Messages toolkit
-- [ ] M3 — Replace engine + video re-encoder
 - [ ] M4 — Best shot: bursts & similar photos
+- [ ] **Duplicates (author request 2026-12-04):** find exact and near-duplicate photos/videos to save space. Not scheduled yet; overlaps M4 (similar photos), M2 ("already in Photos" for Messages) and Photos' own Duplicates album (macOS 13+), so first decide what Reclaim adds over it (e.g. near-duplicates, re-saved/edited copies, videos, iCloud savings shown per group, explained picks).
 - [ ] M5 — Clutter categories & quick triage
 - [ ] M6 — Photo conversions (Live → still, RAW → HEIC, JPEG → HEIC)
 - [ ] M7 — Archive to external drive
 - [ ] M8 — iCloud quota helpers (Shared Album audit, whole-quota checklist)
 - [ ] M9 — Public release
 
-M2 and M3 may swap: whichever the M1 audit shows will free more space goes first.
+M2 and M3 were swapped after the M1 audit (2026-12-03): video re-encode is the largest lever (~231 GB of 431 GB Photos) and deletes nothing; Messages levers (86 GB large videos, 121 GB older than a year) all need the user to delete in Messages.
+
+### Resume here (updated 2026-12-04)
+- **Branches:** `m1-audit` = M1 complete (not merged into `main`, nothing pushed). `m3-reencode` (branched from `m1-audit`) = current work. Working tree clean.
+- **Decided 2026-12-04:** no 720p/SD re-encoding; quality chosen per video. Constant quality (`VideoReencoder.Settings(quality:)`) replaces the bitrate table (comparison in ARCHITECTURE.md → Verified).
+- **Done 2026-12-04:** presets Small 0.45 / Balanced 0.50 / High 0.55 in `Encode/ReencodeProfile.swift`; `VideoReencoder.Settings(preset:)`; estimator → ~184 GB (Balanced). Per-video sample-encode estimates are still to do (belongs with the M3 UI).
+- **Done 2026-12-04:** timed metadata tracks (with associations) and Dolby Vision RPU are now carried by the encoder (ARCHITECTURE.md → Verified → Carry-over check). 48 tests.
+- **Testing decision (author, 2026-12-04):** no separate macOS account. Destructive tests run in the real library on imported copies only, in the "Reclaim Test" album, enforced by `Replace/TestSetGuard` + registry (CLAUDE.md, DEVELOPMENT.md). Import/remove: `--spike --import-test-set` / `--remove-test-set`.
+- **Test set imported 2026-12-04:** 8 copies in "Reclaim Test" (registry `~/Library/Application Support/Reclaim/test-set.json`); date/location/favorite/albums verified with `--check-test-set`. Two were created hidden and PhotoKit can't see them (Hidden album lock); the author should unhide or delete `ReclaimTest-2.mov` / `ReclaimTest-8.mov` in Photos.
+- **Replace engine works on the test set (2026-12-04):** 6 replacements created and verified (`--spike --replace-test-set`, journal with `--spike --journal`). Originals of the copies are not deleted yet.
+- **First full replace (2026-12-04):** author checked the replacements in Photos, confirmed Apple's delete dialog; 6 test copies → Recently Deleted, journal `done`, replacements and real sources verified. `--check-test-set` compares replacements with the real source video.
+- **Crash/resume tested 2026-12-04:** all 5 crash points recover (ARCHITECTURE.md → Verified). Test set now: 10 replacements in "Reclaim Test" (registry has 22 entries incl. deleted copies; 2 hidden copies still to unhide/delete by hand).
+- **M3 UI first pass done 2026-12-04** (`VideosModel`, `VideosView`, `VideoDetail`). 5 test copies were shrunk from the UI and are "ready"; their originals haven't been removed (left for the author to try "Remove Originals…").
+- **Compare/Undo added 2026-12-04.** Undo wasn't run yet (needs the author's click on Apple's dialog).
+- **Small M3 gaps done 2026-12-04** (filters/sort, results summary, download reuse). 3 test copies are "Ready" in the app.
+- **Trial album set up 2026-12-04 (author OK'd):** the guard also allows videos the author puts in a "Reclaim Trial" album (≤ 25 originals) and their replacements; Shrink Videos lists them. CLAUDE.md and DEVELOPMENT.md updated.
+- **Trial run 2026-12-04:** 10 real videos (the author's "Reclaim Trial" album) shrunk from the app and verified; saving 1,003 MB vs 1,116 MB estimated (−10.1%, within 15%). Originals not removed yet: the author checks with Compare, then Remove Originals.
+- **M3 closed 2026-12-04** (author: 10 trial videos are enough). Author removes the trial originals in the app when satisfied.
+- **Next:** merge `m1-audit` and `m3-reencode` into `main` (local; nothing pushed), then M2 (Messages toolkit). Open: raise the "worth it" bar? (one video only reached 0.89.) Polish pass later (strip explanatory subtext). Earlier list: then UI polish (later), filters (age/size/resolution) and a results report; preview reuses its download for the real run (today it downloads twice). Then decide when the guard may be lifted for the real library (release decision).
+- **Open:** does turning off Photos' Hidden-album lock make hidden items visible to PhotoKit? (Affects the audit's hidden count.)
+- **Open questions:** Messages measures 148 GB vs Apple's 217 GB (~69 GB unexplained; does the iPhone's Messages history go back before 2019?). The author hasn't typed Apple's figures into the Overview yet.
+- **Dev tools:** spike modes in `Sources/Reclaim/SpikeView.swift` (`--spike` plus `--calibrate`, `--estimate`, `--index`, `--scan-photos`, `--scan-messages`, `--export`); reports go to `~/Library/Caches/Reclaim/spikes/`. Always launch with `open -n -F`. Tests: 44, run `swift test` with the scratch path from CLAUDE.md (video tests take ~10 s).
 
 ### Session log
 _Append one line per work session: date, what was done, what's next, open questions._
 - 2026-12-03 — Planning, competitor research, scaffold. Next: M1 spikes S1–S4.
+- 2026-12-03 — M1 spikes S1–S4 done on the real library (read-only). App bundle moved to ~/Library/Caches/Reclaim/build (codesign vs iCloud). "Reclaim Dev" signing works; FDA persists. Next: M1 task 1 PhotoScanner. Open: the ~25–35 GB Messages gap vs Apple's 217 GB.
+- 2026-12-03 — M1 task 1 PhotoScanner done and checked against S1 on the real library (`--spike --scan-photos`). Next: task 2 MessagesScanner.
+- 2026-12-03 — M1 task 2 MessagesScanner done. Correction to S2: `total_bytes` already includes Live Photo videos; the extra `.mov` files are local copies (21.7 GB). Messages gap vs Apple is therefore ~69 GB, not 25–35. Next: task 3 IndexStore.
+- 2026-12-03 — M1 task 3 IndexStore + AuditIndexer done; checked on real data (full 25.6 s, cache 0.04 s, no-change incremental 0.09 s). Messages stays a full rescan (deletions). Next: task 4 SavingsEstimator.
+- 2026-12-03 — M1 task 4 SavingsEstimator + breakdowns done. Biggest levers: video re-encode ~231 GB (M3, needs bitrate calibration), Messages: 86 GB in large videos / 121 GB older than a year (M2). Unknown sizes are all Shared Album items. Next: task 5 UI (onboarding, Overview, Photos, Messages tabs).
+- 2026-12-03 — M1 task 5 UI done; the Overview shows real numbers from the cache instantly and refreshes in the background. Checked in the real app. Next: task 6 export (Markdown/CSV), then decide M2 vs M3 with the author. Open: Apple's figures still to be typed in to compare.
+- 2026-12-03 — M1 task 6 export done; **M1 complete.** Author chose **M3 next**. Next: M3 step 1 — sample encodes on real videos (read-only: originals downloaded to the cache, encoded to temp, nothing written to Photos) to calibrate the bitrate table; then the replace engine, tested only in the separate "Reclaim Test" macOS account (DEVELOPMENT.md).
+
+- 2026-12-03 — M3 started on `m3-reencode`: downloader, probe, HEVC encoder, PSNR check (44 tests). First calibration on 13 real videos: ~207 GB projected; 720p60 HDR quality too low at 3 Mbps; Dolby Vision and timed-metadata tracks are dropped. Next: tune targets with a source-relative floor and re-run; check the dropped tracks.
+- 2026-12-04 — Author: skip 720p/SD; quality picked per video. Added constant-quality mode + SSIM (46 tests); comparison on 8 4K/1080p videos: CQ 0.45 smaller (0.31) and better (worst 34 dB) than the table (0.35, worst 28 dB); CQ 0.55 ≈ 116 GB at worst 39 dB; ≥ 0.65 doesn't shrink. Parallel encodes: no gain. Finer sweep: 0.45 ≈ 210 GB (worst 34 dB), 0.50 ≈ 184 GB (36 dB), 0.55 ≈ 116 GB (39 dB); quality values are quantized. Author confirmed presets Small 0.45 / Balanced 0.50 / High 0.55; encoder + estimator switched (47 tests); estimate now ~184 GB from 1,406 4K/1080p videos. Then: encoder now carries timed metadata tracks (with associations) and Dolby Vision RPU; verified on 8 real clips + unit test (48 tests). Testing switched to guarded copies in "Reclaim Test" (no separate account); 8 copies imported and checked; PhotoKit can't see hidden items (likely the Hidden-album lock). Then: replace journal + engine; first run on 6 test copies all verified (462 → 180 MB, PSNR ≥ 40 dB); author checked them in Photos and confirmed the first deletion: 6 copies → Recently Deleted, 281.9 MB saved, all verified afterwards. 52 tests. Crash/resume test: 5 crash points all recover, no duplicates. M3 UI first pass: Shrink Videos tab (queue, per-video quality, preview/compare, review-then-remove), checked in the app. 53 tests.
 
 ---
 
@@ -162,7 +213,9 @@ README with screenshots, GitHub Pages site (`docs/` is used for project docs —
 - "Storage forecast": at the current growth rate, when you'll hit your plan limit.
 
 ## 6. Open questions
-- Exact chat.db behavior for non-downloaded attachments (S2).
+- ~~Exact chat.db behavior for non-downloaded attachments (S2).~~ Answered: they keep `total_bytes`.
+- Messages: ~69 GB between `total_bytes` (148 GB) and Apple's 217 GB. Ask: does Messages history on the iPhone go back before 2019?
+- ~~Photos: 2,703 iCloud-only resources report `fileSize` 0.~~ All are Shared Album items; own library sizes are complete.
 - Can PhotoKit tell when a shared album was created (for M8)? Probably not.
 - Are captions/titles writable reliably via Photos AppleScript on macOS 27? osxphotos says AppleScript metadata writes are unreliable — test in M4.
 - Do legacy (pre-27) shared albums stay exempt after the owner upgrades? Apple doesn't say.
