@@ -11,11 +11,13 @@ public enum EncoderComparison {
         let settings: (VideoInfo) -> VideoReencoder.Settings
     }
 
-    static let qualities: [Double] = [0.45, 0.55, 0.65, 0.75]
+    public static let defaultQualities: [Double] = [0.45, 0.55, 0.65, 0.75]
+    /// Finer steps over the useful range found by the first comparison (2026-12-04).
+    public static let sweepQualities: [Double] = [0.45, 0.475, 0.50, 0.525, 0.55, 0.575]
 
-    static var modes: [Mode] {
-        [Mode(name: "ABR table", settings: { .forVideo($0) })]
-            + qualities.map { q in Mode(name: String(format: "CQ %.2f", q), settings: { _ in .init(quality: q) }) }
+    static func modes(_ qualities: [Double], baseline: Bool) -> [Mode] {
+        (baseline ? [Mode(name: "ABR table", settings: { .forVideo($0) })] : [])
+            + qualities.map { q in Mode(name: String(format: "CQ %.3f", q), settings: { _ in .init(quality: q) }) }
     }
 
     struct Row {
@@ -28,8 +30,11 @@ public enum EncoderComparison {
         let speed: Double   // video seconds per wall second
     }
 
-    public static func run(into r: SpikeReport, status: @escaping @Sendable (String) -> Void) async {
-        r.section("M3 encoder comparison — fixed bitrate vs constant quality (4K + 1080p)")
+    /// `sweep`: finer constant-quality steps only, without the bitrate baseline and the parallel test.
+    public static func run(into r: SpikeReport, sweep: Bool = false, status: @escaping @Sendable (String) -> Void) async {
+        let modes = modes(sweep ? sweepQualities : defaultQualities, baseline: !sweep)
+        r.section(sweep ? "M3 constant-quality sweep (4K + 1080p)"
+                        : "M3 encoder comparison — fixed bitrate vs constant quality (4K + 1080p)")
         r.add("Quality measured on luma at up to 1920 px, 8 frames per video; HDR tone-mapped the same way for both files.")
         let stills = ReclaimPaths.caches.appending(path: "calibration/compare")
         let originals = ReclaimPaths.work.appending(path: "compare-originals")
@@ -118,6 +123,7 @@ public enum EncoderComparison {
         }
 
         // 4. Parallelism: the same CQ encode of every video, 1, 2 and 3 at a time.
+        if sweep { r.add(""); r.add("Stills: \(stills.path) (sample-N-MODE.png; left original, right encode)"); return }
         r.add("")
         r.add("Parallel encodes (CQ 0.65, all videos): at a time | wall s | speed-up vs 1")
         var base = 0.0

@@ -173,6 +173,19 @@ _(macOS 27.2.1, Xcode 27.0, Swift 6.4 — add findings with dates)_
 - **Speed doesn't depend on the setting**: every mode encodes at the same speed, ~1.8–1.9× realtime for 4K60, ~3–4× for 4K30/1080p60 HDR and ~5–6× for 1080p (decode + 10-bit transfer included).
 - **Running encodes in parallel doesn't help.** All 8 at CQ 0.65 took 69 s one at a time, 64 s two at a time and 72 s three at a time. The pipeline is already saturated, so one encode at a time is enough; downloads can still overlap encodes.
 - Not tried: software x265/AV1 (ruled out: no dependencies, no AV1 hardware encoder, and many times slower).
+- **Finer sweep (2026-12-04, `--compare-encoders --sweep`)**, same 8 videos:
+
+| CQ | Total ratio | Worst PSNR | Worst SSIM | Mean SSIM | Projected saving |
+|---|---|---|---|---|---|
+| 0.450 | 0.31 | 34.1 | 0.926 | 0.959 | ~210 GB |
+| 0.475 / 0.500 | 0.39 | 35.9 | 0.943 | 0.969 | ~184 GB |
+| 0.525 | 0.55 | 37.8 | 0.963 | 0.978 | ~140 GB |
+| 0.550 | 0.63 | 39.0 | 0.969 | 0.981 | ~116 GB |
+| 0.575 | 0.71 | 40.0 | 0.974 | 0.984 | ~93 GB |
+
+  - **The quality value is quantized.** 0.475 and 0.500 gave byte-identical results on all 8 videos, so the encoder maps the value onto coarse internal steps. Presets must be tested values, not interpolated ones.
+  - **Results can vary between runs.** Sample 1 at CQ 0.45 gave ratio 0.60 / 34.2 dB in the first run and 0.54 / 35.6 dB in the sweep; the other 7 were identical. Verify each output, don't assume it.
+  - Proposed presets: Small 0.45, Balanced 0.50, High 0.55 (awaiting the author's call from the stills).
 
 **App UI (M1 task 5, 2026-12-03)**
 - SwiftUI `.inspector` next to a `Table` inside `NavigationSplitView` → `VSplitView` was squeezed to a sliver even with `inspectorColumnWidth`; the app uses its own fixed-width `DetailColumn` instead.

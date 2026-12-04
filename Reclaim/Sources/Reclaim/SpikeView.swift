@@ -34,7 +34,7 @@ struct SpikeView: View {
         let skipPhotos = CommandLine.arguments.contains("--no-photos")
         if CommandLine.arguments.contains("--compare-encoders") {
             _ = await PhotoScanner.requestAccess()
-            await EncoderComparison.run(into: r) { text in Task { @MainActor in status = text } }
+            await EncoderComparison.run(into: r, sweep: CommandLine.arguments.contains("--sweep")) { text in Task { @MainActor in status = text } }
             report = r.text
             save(r)
             return
