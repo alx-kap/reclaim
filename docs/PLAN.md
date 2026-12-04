@@ -1,0 +1,168 @@
+# Reclaim — product plan
+
+_Created 2026-12-03 from the planning conversation and competitor research (`docs/research/competitors.md`)._
+
+## Status
+- [x] **M0 — Project scaffold** (2026-12-03): Swift package (`ReclaimCore` + `Reclaim` app + tests), `build.sh`, Info.plist, docs.
+- [ ] **M1 — Read-only storage audit** ← **next**
+- [ ] M2 — Messages toolkit
+- [ ] M3 — Replace engine + video re-encoder
+- [ ] M4 — Best shot: bursts & similar photos
+- [ ] M5 — Clutter categories & quick triage
+- [ ] M6 — Photo conversions (Live → still, RAW → HEIC, JPEG → HEIC)
+- [ ] M7 — Archive to external drive
+- [ ] M8 — iCloud quota helpers (Shared Album audit, whole-quota checklist)
+- [ ] M9 — Public release
+
+M2 and M3 may swap: whichever the M1 audit shows will free more space goes first.
+
+### Session log
+_Append one line per work session: date, what was done, what's next, open questions._
+- 2026-12-03 — Planning, competitor research, scaffold. Next: M1 spikes S1–S4.
+
+---
+
+## 1. Why this exists
+Apple shows iCloud usage per app but gives almost no tools to reduce it, which nudges people to buy more storage. Photos and Messages are usually the bulk of it. The author's own account: **Photos ≈ 400 GB, Messages ≈ 217 GB.**
+
+**Positioning: "the accountant for your iCloud bill."** Every action answers two questions: *how many iCloud gigabytes does this return*, and *what exactly would I lose*. Competitors (see research) mostly do "find junk → delete → weekly subscription". None show iCloud-specific savings, none verify metadata when replacing media, none cross-check Messages against Photos, and none explain their best-shot picks. Those are our differentiators.
+
+**Audience:** first the author; then anyone, free on GitHub. Open source matters for trust because we ask for Full Disk Access.
+
+## 2. Principles
+1. **Look before you touch.** Every feature starts read-only with a preview of savings and of what will be lost.
+2. **Never lose data silently.** Replace = create → verify → journal → delete. Metadata carry-over is verified and reported per item, not assumed.
+3. **Honest accounting.** Show estimated iCloud savings per action and in total. Explain Apple's rules correctly (e.g. Recently Deleted does *not* count toward iCloud storage, per Apple Support 108922; it does use local disk).
+4. **Explain decisions.** Every auto-pick (best shot, "safe to delete") shows its reasons.
+5. **On-device only.** No network calls except iCloud downloads via Apple frameworks. No analytics.
+6. **Mac-native and calm.** Keyboard-first, fast, no gamified dark patterns.
+
+## 3. Key platform facts (details in ARCHITECTURE.md)
+- PhotoKit (macOS) can enumerate the whole library, read per-resource sizes, create assets, add them to albums, set favorite/hidden/date/location, and delete (with system confirmation → Recently Deleted). It **cannot** shrink an asset in place, write People/faces, or carry over Memories/edit history.
+- Messages: readable on Mac via `~/Library/Messages/chat.db` with Full Disk Access. **No safe programmatic deletion** — deleting files or editing the DB doesn't sync to iCloud and can corrupt Messages. Deletion must happen in Messages (conversation → Info → Photos, or System Settings → General → Storage → Messages). No URL scheme opens an existing conversation.
+- **Shared Albums are no longer free storage** for albums created on iOS/macOS 27+ (Apple Support 148868, Nov 2026); they count against the *owner* at full resolution, including participants' uploads. Albums created on 26 or earlier keep the old rules (free, 2048 px / 720p). Temporary shared albums are free but expire.
+- There is no API for the account's real iCloud usage. We estimate from library data and let the user enter/confirm Apple's figures (Settings → Apple Account → iCloud) to compare before/after.
+
+---
+
+## 4. Milestones
+
+### M1 — Read-only storage audit
+**Goal:** a dashboard that shows where the author's 617 GB actually is and estimates what each M2–M8 feature could recover. Changes nothing.
+
+**Spikes first** (record findings in ARCHITECTURE.md → "Verified on this Mac"):
+- **S1 PhotoKit sizes:** time a full enumeration of every `PHAsset` + `PHAssetResource` sizes on the real library (expect tens of thousands of assets). Confirm `resource.value(forKey: "fileSize")` works on macOS 27 for iCloud-only (optimized) originals. Confirm counts with `includeAllBurstAssets` / `includeHiddenAssets`.
+- **S2 chat.db:** copy `chat.db` (+ `-wal`, `-shm`) to a temp dir and open read-only. Confirm table/column names on macOS 27 (`attachment.total_bytes`, `transfer_state`, `filename`, `mime_type`, `uti`, `is_sticker`, `hide_attachment`; joins via `message_attachment_join`, `chat_message_join`). Key question: **do attachments not downloaded to this Mac still have `total_bytes`?** Compare the sum of `total_bytes` with the 217 GB Apple reports and with the on-disk size of `~/Library/Messages/Attachments`.
+- **S3 Full Disk Access UX:** detect whether we have FDA (try to open chat.db; on failure show guidance + button opening `x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles`). Confirm FDA persists across rebuilds when signed with the "Reclaim Dev" identity.
+- **S4 Contacts:** resolve `handle.id` (phone/email) to names with `CNContactStore`; normalize phone numbers.
+
+**Tasks**
+1. `ReclaimCore/Photos/PhotoScanner` — enumerate assets → `AssetRecord` (localIdentifier, mediaType, subtypes, burstIdentifier, burst selection, isFavorite, isHidden, hasAdjustments, creationDate, pixel size, duration, resources [type, UTI, filename, bytes], user-album membership count, source type incl. shared library). Progress + cancellation.
+2. `ReclaimCore/Messages/MessagesScanner` — snapshot copy + read-only SQLite → `AttachmentRecord` (rowid, guid, chat, sender handle, isFromMe, date, mime/uti, bytes, path, isOnDisk, isSticker) and `ConversationRecord` (chat identifier, display name, participants, is group, totals).
+3. `ReclaimCore/Store/IndexStore` — SQLite cache at `~/Library/Application Support/Reclaim/index.sqlite` so re-opens are instant and later milestones can query it. Rescan incrementally (PhotoKit change history via `PHPhotoLibrary.fetchPersistentChanges(since:)`; Messages by max ROWID).
+4. `ReclaimCore/Estimates/SavingsEstimator` — per lever, conservative estimates with the formula shown in UI:
+   - Video re-encode: per video, target bitrate by resolution/fps (see ARCHITECTURE.md table) × duration vs current size; exclude skipped types.
+   - Unpicked burst frames: sum of non-selected burst frames.
+   - Live Photo video component: sum of `.pairedVideo` resources (non-favorites).
+   - RAW/ProRAW → HEIC: RAW bytes × ~0.85 saving.
+   - JPEG → HEIC: JPEG bytes × ~0.45 saving (validate on a sample in M6).
+   - Screenshots: total (deletion candidates, not auto).
+   - Messages: by conversation/year/type; "already in Photos" is computed in M2.
+5. App UI (`Reclaim/`):
+   - Onboarding: explain read-only promise; request Photos access; FDA guidance; optional Contacts.
+   - **Overview**: "Your iCloud" header with user-entered Apple figures (Photos / Messages / Backups / other) vs what we measured; a lever list ranked by estimated savings ("Re-encode 2,140 large videos — ~120 GB").
+   - **Photos tab**: breakdown by type (video, Live, RAW, screenshots, bursts, slo-mo, Cinematic, spatial, other), by year (bar chart, Swift Charts), largest 200 items grid with sizes; click → reveal in Photos is not possible via API, so show a QuickLook-style preview + details.
+   - **Messages tab**: conversations ranked by bytes (name, avatar initials, count, photo/video/other split, date span, % on this Mac), drill into a conversation's largest attachments; by year; by type.
+   - Reuse ideas (not code) from DiskTree's treemap if a treemap helps.
+6. Export the audit as Markdown/CSV (useful for sharing results in a GitHub issue).
+
+**Done when:** on the author's Mac the audit completes, totals are within ~10% of Apple's figures (or the gap is explained), and the Overview ranks levers by GB. Decide M2 vs M3 order from the numbers.
+
+---
+
+### M2 — Messages toolkit
+**Goal:** turn 217 GB of Messages into a short list of decisions, without ever touching Messages data directly.
+1. **Conversation triage:** ranked list with "what's in it" (videos/photos/files/stickers by bytes), oldest/newest, and suggested actions.
+2. **Already in Photos:** for each image/video attachment on disk, find a match in the Photos library. Pre-filter by date (attachment date ±3 days vs asset creationDate, also EXIF date of the attachment if present), aspect ratio and duration (video); then compare Vision feature prints (`VNGenerateImageFeaturePrintRequest`, distance threshold tuned on a labeled sample) or a perceptual hash. Cache prints in the index. Output: "X GB in this conversation already exists in your library", per-item confidence, and side-by-side preview.
+3. **Not downloaded attachments:** if S2 shows sizes exist for non-local attachments, include them in totals and mark "not on this Mac — can't be checked against Photos".
+4. **Save before deleting:** export selected conversations' attachments (originals as stored) to a folder/drive: `Conversation Name/YYYY/YYYY-MM-DD HHMM — filename`, set file dates, write a manifest CSV (sender, date, original path, sha256). Optional "Add to Photos" for chosen items (warn: this adds to Photos storage; offer M3/M6 shrink first).
+5. **Guided deletion:** generate a checklist in the order of macOS System Settings → General → Storage → Messages (sorted by size) and per-conversation instructions (Messages → conversation → Info → Photos/Files → select → Delete). Mark items done by rescanning chat.db (attachment rows disappear).
+6. **"Keep Messages" calculator:** what 1 year / 30 days would remove (bytes and message counts) — information only, with a clear warning that it deletes texts too.
+7. **Verify savings:** prompt the user to re-enter Apple's Messages figure after deleting; show before/after.
+
+**Done when:** the author can identify the top conversations, see what's safely duplicated in Photos, archive, and delete via Messages with a progress checklist.
+
+---
+
+### M3 — Replace engine + video re-encoder
+**Goal:** shrink oversized videos in place in the library with verified metadata carry-over. Builds the shared **replace engine** used by M6.
+1. **Replace engine** (`ReclaimCore/Replace/`), see ARCHITECTURE.md → "Replace engine": download original → transform → verify file → create asset with carried metadata → add to albums → verify new asset → journal → batch delete originals with confirmation. Resumable after crash (journal state machine). Never needs disk space for the whole library: batches of N items, temp files in `~/Library/Caches/Reclaim/work/`, deleted after each batch.
+2. **Video encoder:** `AVAssetReader` → `AVAssetWriter` HEVC (hardware), target bitrate by resolution/fps, optional downscale (4K → 1080p for videos older than N years, user setting), keep audio as-is when possible (passthrough), keep HDR (10-bit HEVC, preserve color primaries/transfer/matrix and Dolby Vision/HLG metadata where AVFoundation supports it), copy container metadata (creation date, location ISO6709, make/model). Refuse if output ≥ 90% of input.
+3. **Skip list (v1):** slo-mo (`.videoHighFrameRate`), Cinematic, spatial, ProRes/Log, videos with adjustments (edits), Shared Library items not ours, videos < 20 MB. Show them in a "not supported yet" bucket with sizes so we know what's left on the table.
+4. **UI:** candidate list with filters (age, size, resolution, codec), per-item estimate, quality preset (Visually lossless / Balanced / Small), sample preview (encode 10 s and compare side by side) before committing, background queue with pause/resume, results report (saved bytes, items skipped and why, metadata carried per item).
+5. **Test on a throwaway library first** (DEVELOPMENT.md) including: Live Photo, favorited, hidden, in 2 albums, with location, HDR, edited, iCloud-only original.
+
+**Done when:** a batch of 20 real videos is replaced with every carried field verified, originals in Recently Deleted, journal complete, and measured savings match the estimate within 15%.
+
+---
+
+### M4 — Best shot: bursts & similar photos
+**Goal:** collapse "took 12 shots to get one" sequences to the best one or two, with reasons shown.
+1. **Grouping**
+   - Native bursts: `burstIdentifier`; non-picked frames (`burstSelectionTypes` lacks `.userPick`) are low-risk candidates.
+   - Similar sequences: sort by creationDate; chain photos ≤ 10 s apart (setting) into candidate runs; split runs by Vision feature-print distance (sensitivity slider: near-identical ↔ same scene). Also keep groups to one camera/source.
+   - Exclude screenshots, and photos already in different user albums from each other (likely intentional).
+2. **Scoring** (each 0–1, weighted; weights in one place and tunable):
+   - Sharpness: variance of Laplacian on the face region(s), else on the saliency region (`VNGenerateAttentionBasedSaliencyImageRequest`), else whole image.
+   - Faces: `VNDetectFaceCaptureQualityRequest` per face (mean, min); eyes open from `VNDetectFaceLandmarksRequest` (eye aspect ratio); penalize faces cut by the frame edge.
+   - Aesthetics: `CalculateImageAestheticsScoresRequest.overallScore` (macOS 15+; test on device, not simulator).
+   - Exposure: highlight/shadow clipping from the histogram.
+   - Library priors (strong): favorited, edited, in a user album, has caption/title, shared — these essentially force "keep".
+   - Tiebreakers: higher resolution, HDR, later in sequence.
+3. **Reasons:** each pick shows chips: "Sharpest", "All eyes open", "Best faces", "Favorited", "Edited".
+4. **Review UI:** one group per screen, keeper(s) highlighted, filmstrip; keys: ←/→ next/prev group, space toggle keep, 1–9 keep top N, ⏎ accept group, z zoom; **side-by-side compare zoomed onto matched faces in sync**; per-group and running "space you'll get back".
+5. **Learning:** record overrides; if the user consistently disagrees on a signal, adjust weights locally.
+6. **Actions:** default = add rejects to a "Reclaim — Rejects" album (nothing deleted); "Delete rejects" = batch delete with confirmation. Merge into the keeper before deleting: favorite flag, user-album memberships (title/caption via Photos AppleScript only if reliable — see ARCHITECTURE.md).
+
+**Done when:** on a sample of 50 real groups, the author agrees with the top pick ≥ 80% of the time, and every pick shows its reasons.
+
+---
+
+### M5 — Clutter categories & quick triage
+1. Categories: screenshots, screen recordings, documents/receipts/whiteboards (`isUtility` from the aesthetics request, plus text detection), blurry/accidental shots (low sharpness + low aesthetics, pocket shots = dark + blur), large videos, old Live Photos.
+2. **Quick triage mode:** keyboard-first review by month / "On this day" / category: K keep, D delete, L later, U undo; nothing is deleted until a final batch confirm. Progress shows GB queued.
+3. Optional album filing during review (Slidebox-style): number keys add to a pinned album.
+
+### M6 — Photo conversions (uses the M3 replace engine)
+1. **Live Photo → still** (non-favorites by default): new asset from the `.photo` resource only.
+2. **RAW / ProRAW → HEIC**, RAW+JPEG pairs → keep one. Preserve HDR gain maps (ISO 21496-1) where present.
+3. **JPEG → HEIC** for older/imported photos. Validate savings on a sample first; skip if < 20%.
+4. Same verification, journaling and skip rules as M3. Optional archive of originals (M7) before delete.
+
+### M7 — Archive to external drive
+1. Choose a destination; export originals (+ edited render if edited) with a sidecar JSON per item (all PhotoKit metadata we can read) and file dates set; sha256 manifest; verify by re-reading.
+2. Stream in batches from iCloud (no full-library download needed — a gap in PowerPhotos/osxphotos workflows).
+3. Then offer to remove the archived items from iCloud (batch delete with confirmation). Keep the manifest so items can be re-imported later (also compatible with `osxphotos import` sidecars where practical).
+4. Same for Messages attachments (M2 export already does most of this).
+
+### M8 — iCloud quota helpers
+1. **Shared Album audit:** list owned shared albums, detect post-27 albums (if PhotoKit exposes creation info; else heuristics/user input), bytes they cost including participants' uploads.
+2. **Whole-quota checklist:** Backups (old devices), iCloud Drive (→ DiskTree), Mail, contact posters (count since v26), Recently Deleted explanation; deep links into System Settings where they exist.
+3. Before/after tracker from the user-entered Apple figures, with history.
+
+### M9 — Public release
+README with screenshots, GitHub Pages site (`docs/` is used for project docs — put the site in `site/` or a `gh-pages` branch), `release.sh` (universal build + zip, like DiskTree), AGENTS.md install instructions, privacy statement. Decide on notarization (needs a paid Apple Developer account; otherwise ship ad-hoc signed like DiskTree and document the Gatekeeper step).
+
+---
+
+## 5. Later / ideas
+- iPhone companion (shared `ReclaimCore`) for swipe triage and best-shot review on the couch.
+- Android Motion Photo → Live Photo conversion.
+- Menu-bar progress for long encodes.
+- "Storage forecast": at the current growth rate, when you'll hit your plan limit.
+
+## 6. Open questions
+- Exact chat.db behavior for non-downloaded attachments (S2).
+- Can PhotoKit tell when a shared album was created (for M8)? Probably not.
+- Are captions/titles writable reliably via Photos AppleScript on macOS 27? osxphotos says AppleScript metadata writes are unreliable — test in M4.
+- Do legacy (pre-27) shared albums stay exempt after the owner upgrades? Apple doesn't say.

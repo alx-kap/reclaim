@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key><string>Reclaim</string>
+    <key>CFBundleDisplayName</key><string>Reclaim</string>
+    <key>CFBundleIdentifier</key><string>local.reclaim.app</string>
+    <key>CFBundleExecutable</key><string>Reclaim</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>0.1</string>
+    <key>CFBundleVersion</key><string>1</string>
+    <key>LSMinimumSystemVersion</key><string>15.0</string>
+    <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSPrincipalClass</key><string>NSApplication</string>
+    <key>NSPhotoLibraryUsageDescription</key><string>Reclaim measures your photo library to show where your iCloud storage goes. It never changes or deletes anything without asking you first.</string>
+    <key>NSContactsUsageDescription</key><string>Reclaim shows contact names instead of phone numbers in its Messages storage breakdown. Contacts never leave your Mac.</string>
+    <key>NSRemovableVolumesUsageDescription</key><string>Reclaim can archive photos, videos and Messages attachments to an external drive you choose.</string>
+</dict>
+</plist>
