@@ -15,7 +15,8 @@ _Created 2026-12-03 from the planning conversation and competitor research (`doc
   - [x] Finer CQ sweep 0.45–0.575 (2026-12-04): ~210 / 184 / 140 / 116 / 93 GB; values are quantized (0.475 = 0.50)
   - [x] Presets confirmed and wired (2026-12-04): Small 0.45 · Balanced 0.50 · High 0.55 (`ReencodeProfile`); estimator uses measured ratios, 4K/1080p only → **~184 GB** (Balanced) from 1,406 videos
   - [x] Dropped `meta` tracks / Dolby Vision (2026-12-04): both are now carried over; verified on 8 real clips (`--spike --carryover`) and a timed-metadata unit test
-  - [ ] Replace engine + journal (test account only) · [ ] UI
+  - [x] Test setup (2026-12-04): `TestSetGuard` + registry; test-set import/remove spike (copies only, "Reclaim Test" album)
+  - [ ] Replace engine + journal (test copies only) · [ ] UI
 - [ ] M2 — Messages toolkit
 - [ ] M4 — Best shot: bursts & similar photos
 - [ ] M5 — Clutter categories & quick triage
@@ -31,7 +32,8 @@ M2 and M3 were swapped after the M1 audit (2026-12-03): video re-encode is the l
 - **Decided 2026-12-04:** no 720p/SD re-encoding; quality chosen per video. Constant quality (`VideoReencoder.Settings(quality:)`) replaces the bitrate table (comparison in ARCHITECTURE.md → Verified).
 - **Done 2026-12-04:** presets Small 0.45 / Balanced 0.50 / High 0.55 in `Encode/ReencodeProfile.swift`; `VideoReencoder.Settings(preset:)`; estimator → ~184 GB (Balanced). Per-video sample-encode estimates are still to do (belongs with the M3 UI).
 - **Done 2026-12-04:** timed metadata tracks (with associations) and Dolby Vision RPU are now carried by the encoder (ARCHITECTURE.md → Verified → Carry-over check). 48 tests.
-- **Next step:** the replace engine + journal. It needs the separate "Reclaim Test" macOS account (DEVELOPMENT.md); ask the author to create it first. Check there that Photos shows imported re-encodes as HDR and plays them correctly.
+- **Testing decision (author, 2026-12-04):** no separate macOS account. Destructive tests run in the real library on imported copies only, in the "Reclaim Test" album, enforced by `Replace/TestSetGuard` + registry (CLAUDE.md, DEVELOPMENT.md). Import/remove: `--spike --import-test-set` / `--remove-test-set`.
+- **Next step:** import the test set (author to OK the first run), then the replace engine + journal on it; check that Photos shows imported re-encodes as HDR and plays them correctly.
 - **Open questions:** Messages measures 148 GB vs Apple's 217 GB (~69 GB unexplained; does the iPhone's Messages history go back before 2019?). The author hasn't typed Apple's figures into the Overview yet.
 - **Dev tools:** spike modes in `Sources/Reclaim/SpikeView.swift` (`--spike` plus `--calibrate`, `--estimate`, `--index`, `--scan-photos`, `--scan-messages`, `--export`); reports go to `~/Library/Caches/Reclaim/spikes/`. Always launch with `open -n -F`. Tests: 44, run `swift test` with the scratch path from CLAUDE.md (video tests take ~10 s).
 

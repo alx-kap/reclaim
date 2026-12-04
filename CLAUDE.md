@@ -28,7 +28,7 @@ SwiftPM scratch paths live in `~/Library/Caches/Reclaim/` because this repo is i
 - **Replace = create new → verify → then delete original.** Never delete an original whose replacement hasn't been created *and* verified (see "Replace engine" in ARCHITECTURE.md). Every replace/delete is written to the action journal first.
 - Never auto-select favorites, hidden items, edited items or items in user albums for removal; they may be offered, never pre-checked.
 - Skip (don't transform) media types we can't round-trip safely: slo-mo, Cinematic, spatial, ProRes/Log, Shared Library items not owned by the user — unless the milestone explicitly adds support.
-- The author's own library is large (≈400 GB Photos, ≈217 GB Messages). Test destructive features on a throwaway test library first (DEVELOPMENT.md explains how), never on the real System Photo Library during development.
+- The author's own library is large (≈400 GB Photos, ≈217 GB Messages). Destructive features (replace, delete) are tested **only on imported test copies in the "Reclaim Test" album**, never on the author's own items (decided by the author 2026-12-04; DEVELOPMENT.md explains how). The `TestSetGuard` in code enforces it: an item may be replaced or deleted only if it is in that album *and* in the test-set registry Reclaim wrote when it imported the copy. Never weaken or bypass the guard; lifting it for real use is a release decision for the author.
 
 ## Conventions
 - Sizes shown to users use decimal units (`ByteFormat.string`), matching Apple's iCloud figures.

@@ -1,0 +1,140 @@
+import AVFoundation
+import Foundation
+import Photos
+
+/// Creates and removes the development test set (DEVELOPMENT.md → Testing destructive features).
+/// Import: the first ~12 s of each cached comparison original (passthrough, so Dolby Vision,
+/// timed metadata and file metadata stay) is added to the library as a *new* item in
+/// "Reclaim Test", with the source's date and location, varied to cover the carry-over matrix.
+/// The source items are only read. Every created item is registered for `TestSetGuard`.
+public enum TestSetImporter {
+    public static func importSet(into r: SpikeReport, clipSeconds: Double = 12,
+                                 registry: TestSetRegistry = .init(), status: @escaping @Sendable (String) -> Void) async {
+        r.section("Import test set into \"\(TestSetGuard.albumTitle)\"")
+        do {
+            if try !registry.load().isEmpty { r.add("A test set is already registered; run --remove-test-set first."); return }
+        } catch { r.add("Registry unreadable: \(error)"); return }
+
+        let originals = ReclaimPaths.work.appending(path: "compare-originals")
+        let work = ReclaimPaths.work.appending(path: "testset")
+        try? FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: work) }
+        let dirs = ((try? FileManager.default.contentsOfDirectory(at: originals, includingPropertiesForKeys: nil)) ?? [])
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+        guard !dirs.isEmpty else { r.add("No cached originals; run --compare-encoders first."); return }
+
+        do {
+            let main = try await album(TestSetGuard.albumTitle), second = try await album(TestSetGuard.secondAlbumTitle)
+            for (n, dir) in dirs.enumerated() {
+                if Task.isCancelled { return }
+                guard let src = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil).first else { continue }
+                let sourceID = dir.lastPathComponent.replacingOccurrences(of: "_", with: "/")
+                guard let source = PHAsset.fetchAssets(withLocalIdentifiers: [sourceID], options: nil).firstObject else {
+                    r.add("\(n + 1): source item not found, skipped"); continue
+                }
+                status("Test copy \(n + 1)/\(dirs.count)")
+                let clip = work.appending(path: "ReclaimTest-\(n + 1).mov")
+                try await trim(src, to: clip, seconds: clipSeconds)
+                let a = try await CarryOverCheck.describe(src), b = try await CarryOverCheck.describe(clip)
+
+                let variant = Variant(index: n)
+                let box = IDBox()
+                try await PHPhotoLibrary.shared().performChanges {
+                    let req = PHAssetCreationRequest.forAsset()
+                    let opts = PHAssetResourceCreationOptions()
+                    opts.originalFilename = clip.lastPathComponent
+                    req.addResource(with: .video, fileURL: clip, options: opts)
+                    req.creationDate = source.creationDate
+                    req.location = source.location
+                    req.isFavorite = variant.favorite
+                    req.isHidden = variant.hidden
+                    guard let placeholder = req.placeholderForCreatedAsset else { return }
+                    box.id = placeholder.localIdentifier
+                    PHAssetCollectionChangeRequest(for: main)?.addAssets([placeholder] as NSArray)
+                    if variant.secondAlbum { PHAssetCollectionChangeRequest(for: second)?.addAssets([placeholder] as NSArray) }
+                }
+                guard let id = box.id else { r.add("\(n + 1): created, but no identifier returned"); continue }
+                try registry.add([.init(localIdentifier: id, sourceIdentifier: sourceID, note: variant.note)])
+                let sameTracks = a.tracks.map { $0.components(separatedBy: " ×").first! } == b.tracks.map { $0.components(separatedBy: " ×").first! }
+                r.add("\(n + 1): \(variant.note); \(b.dv ? "Dolby Vision, " : "")tracks \(sameTracks ? "same as source" : "DIFFER: \(b.tracks)"), container keys \(b.keys == a.keys ? "same" : "DIFFER"), \(((try? FileManager.default.attributesOfItem(atPath: clip.path)[.size] as? NSNumber)?.int64Value ?? 0) / 1_000_000) MB")
+            }
+        } catch {
+            r.add("Failed: \(error)")
+        }
+        r.add("Registered: \((try? registry.load().count) ?? 0) item(s) in \(registry.url.path)")
+    }
+
+    /// Deletes every registered test item (system confirmation; to Recently Deleted), then the
+    /// test albums if they are empty, then clears the registry.
+    public static func removeSet(into r: SpikeReport, registry: TestSetRegistry = .init()) async {
+        r.section("Remove test set")
+        do {
+            let ids = try registry.load().map(\.localIdentifier)
+            let assets = PHAsset.fetchAssets(withLocalIdentifiers: ids, options: nil)
+            var present: [String] = []
+            assets.enumerateObjects { a, _, _ in present.append(a.localIdentifier) }
+            if !present.isEmpty {
+                try TestSetGuard.check(present, registry: registry)
+                try await PHPhotoLibrary.shared().performChanges { PHAssetChangeRequest.deleteAssets(assets) }
+            }
+            r.add("Deleted \(present.count) item(s) (now in Recently Deleted); \(ids.count - present.count) were already gone.")
+            try registry.remove(Set(ids))
+            for title in [TestSetGuard.albumTitle, TestSetGuard.secondAlbumTitle] {
+                for c in TestSetGuard.userAlbums(titled: title) where PHAsset.fetchAssets(in: c, options: nil).count == 0 {
+                    try await PHPhotoLibrary.shared().performChanges { PHAssetCollectionChangeRequest.deleteAssetCollections([c] as NSArray) }
+                    r.add("Removed album \"\(title)\".")
+                }
+            }
+        } catch {
+            r.add("Failed: \(error)")
+        }
+    }
+
+    struct Variant {
+        var favorite = false, hidden = false, secondAlbum = false
+        init(index: Int) {
+            switch index % 6 {
+            case 0: favorite = true
+            case 1: hidden = true
+            case 2: secondAlbum = true
+            case 3: favorite = true; secondAlbum = true
+            default: break
+            }
+        }
+        var note: String {
+            [favorite ? "favorite" : nil, hidden ? "hidden" : nil, secondAlbum ? "also in \(TestSetGuard.secondAlbumTitle)" : nil]
+                .compactMap { $0 }.joined(separator: ", ").ifEmpty("plain")
+        }
+    }
+
+    static func album(_ title: String) async throws -> PHAssetCollection {
+        if let existing = TestSetGuard.userAlbums(titled: title).first { return existing }
+        let box = IDBox()
+        try await PHPhotoLibrary.shared().performChanges {
+            box.id = PHAssetCollectionChangeRequest.creationRequestForAssetCollection(withTitle: title)
+                .placeholderForCreatedAssetCollection.localIdentifier
+        }
+        guard let id = box.id, let c = PHAssetCollection.fetchAssetCollections(withLocalIdentifiers: [id], options: nil).firstObject else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        return c
+    }
+
+    static func trim(_ src: URL, to out: URL, seconds: Double) async throws {
+        let asset = AVURLAsset(url: src)
+        let duration = try await asset.load(.duration)
+        guard let session = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetPassthrough) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        session.timeRange = CMTimeRange(start: .zero, duration: CMTimeMinimum(duration, CMTime(seconds: seconds, preferredTimescale: 600)))
+        session.metadata = try await asset.load(.metadata)
+        try? FileManager.default.removeItem(at: out)
+        try await session.export(to: out, as: .mov)
+    }
+
+    final class IDBox: @unchecked Sendable { var id: String? }
+}
+
+private extension String {
+    func ifEmpty(_ fallback: String) -> String { isEmpty ? fallback : self }
+}

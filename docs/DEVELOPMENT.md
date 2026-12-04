@@ -37,10 +37,13 @@ Reset during testing: `tccutil reset Photos local.reclaim.app` (same for `Contac
 ## Testing destructive features safely
 PhotoKit only works on the **System Photo Library**. Do **not** switch the main account's System Photo Library to a test library: that turns off iCloud Photos for the real 400 GB library, and turning it back on means a long re-sync.
 
-Instead use a **separate macOS user account** that isn't signed into iCloud:
-1. System Settings → Users & Groups → Add User (e.g. "Reclaim Test").
-2. Log in, open Photos once, import a test set: Live Photos, a burst, RAW+JPEG, HEIC/JPEG, 4K/1080p/slo-mo/Cinematic videos, screenshots, items that are favorited/hidden/edited/in albums/with location.
-3. Copy `Reclaim.app` to `/Users/Shared/` and run it from there.
+Instead (decided 2026-12-04, replacing the earlier separate-account plan) destructive features are tested in the real library, **on imported copies only**:
+1. **Test set.** `open -n -F ~/Library/Caches/Reclaim/build/Reclaim.app --args --spike --import-test-set` copies a handful of real videos (first ~12 s, passthrough so Dolby Vision, timed metadata and file metadata stay) into the library as *new* items, in the album **"Reclaim Test"**. It varies them to cover the carry-over matrix (favorite, hidden, a second album "Reclaim Test B", location, HDR/Dolby Vision, 4K/1080p, 30/60 fps). Every created item is written to the registry `~/Library/Application Support/Reclaim/test-set.json`.
+2. **Guard.** `TestSetGuard` (ReclaimCore/Replace) is checked by every replace/delete path right before it changes Photos: each item must be in "Reclaim Test" *and* in the registry. Items the replace engine creates are added to the registry. An item a person drags into the album by hand is still refused.
+3. **Safety nets as usual:** Reclaim's confirmation, Apple's system confirmation, Recently Deleted (30 days). Make a Time Machine backup before the first destructive run.
+4. **Clean up:** `--spike --remove-test-set` deletes the registered items (to Recently Deleted, with the system confirmation) and the albums.
+
+Side effects to know: the copies sync to iCloud and the author's devices while they exist (a few hundred MB), and they appear in the timeline at their original dates. **Don't merge them in Photos → Duplicates**: a merge could keep the copy and delete the original.
 
 The real library is fine for read-only work (M1 audit, M2 analysis, M4 grouping/scoring with "add to album" actions only).
 
