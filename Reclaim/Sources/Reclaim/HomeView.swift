@@ -9,6 +9,7 @@ struct HomeView: View {
     @Environment(AppNavigation.self) private var nav
     @Environment(VideosModel.self) private var videos
     @Environment(MessagesCleanupModel.self) private var cleanup
+    @Environment(SimilarModel.self) private var similar
 
     private struct Job: Identifiable {
         let id: SidebarItem
@@ -33,6 +34,11 @@ struct HomeView: View {
                                 title: "Remove Messages videos you already have in Photos",
                                 detail: "\(t.count.formatted()) videos · your texts stay", bytes: t.bytes))
             }
+        }
+        if similar.state == .ready, similar.possibleBytes > 0 {
+            list.append(Job(id: .similar, symbol: "square.on.square", tint: DS.Color.livePhotos,
+                            title: "Remove extra shots of the same moment",
+                            detail: "\(similar.toReviewCount.formatted()) groups · you choose what stays", bytes: similar.possibleBytes))
         }
         return list.sorted { $0.bytes > $1.bytes }
     }

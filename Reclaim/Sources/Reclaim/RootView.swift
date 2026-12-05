@@ -17,13 +17,14 @@ struct RootView: View {
 
 /// Sidebar destinations (docs/UI-OVERHAUL.md §3). Jobs first, then the storage views.
 enum SidebarItem: String, CaseIterable, Identifiable {
-    case home, videos, cleanup, photos, messages, history
+    case home, videos, similar, cleanup, photos, messages, history
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .home: "Home"
         case .videos: "Make Videos Smaller"
+        case .similar: "Similar Photos"
         case .cleanup: "Messages in Photos"
         case .photos: "Photos"
         case .messages: "Messages"
@@ -35,6 +36,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         switch self {
         case .home: "house"
         case .videos: "video"
+        case .similar: "square.on.square"
         case .cleanup: "message"
         case .photos: "photo.on.rectangle"
         case .messages: "bubble.left.and.bubble.right"
@@ -55,13 +57,14 @@ struct MainView: View {
     @Environment(AppNavigation.self) private var nav
     @Environment(VideosModel.self) private var videos
     @Environment(MessagesCleanupModel.self) private var cleanup
+    @Environment(SimilarModel.self) private var similar
 
     var body: some View {
         @Bindable var nav = nav
         NavigationSplitView {
             List(selection: $nav.section) {
                 row(.home)
-                Section("Free Up Space") { row(.videos); row(.cleanup) }
+                Section("Free Up Space") { row(.videos); row(.similar); row(.cleanup) }
                 Section("Your Storage") { row(.photos); row(.messages) }
                 Section { row(.history) }
             }
@@ -71,6 +74,7 @@ struct MainView: View {
             switch nav.section ?? .home {
             case .home: HomeView()
             case .videos: VideosView(model: videos)
+            case .similar: SimilarPhotosView(model: similar)
             case .cleanup: MessagesCleanupView(cleanup: cleanup)
             case .photos: PhotosView()
             case .messages: MessagesView()
@@ -80,7 +84,10 @@ struct MainView: View {
         .onAppear {
             model.start()
             videos.refresh()
+            similar.load(from: model.photos)
         }
+        // Groups follow the library: refreshed (from the cache, quickly) after each Photos scan.
+        .onChange(of: model.photos?.scannedAt) { similar.load(from: model.photos) }
         .sheet(isPresented: $nav.showsICloudSheet) { CheckICloudSheet() }
         .toolbar {
             ToolbarItem {
@@ -112,8 +119,10 @@ extension AuditModel {
 
     /// Bytes deleted from Messages since the starting point, as this Mac sees it.
     func messagesDeletedBytes(gone: Set<String>) -> Int64 {
+        // Before Messages is loaded "now" would read as 0 and everything would count as freed.
+        guard let total = messagesBreakdown?.total.bytes else { return 0 }
         let goneBytes = (messages?.attachments ?? []).filter { gone.contains($0.guid) }.reduce(Int64(0)) { $0 + $1.bytes }
-        let now = (messagesBreakdown?.total.bytes ?? 0) - goneBytes
+        let now = total - goneBytes
         return max(0, (savingsBaseline?.measuredBytes ?? now) - now)
     }
 }

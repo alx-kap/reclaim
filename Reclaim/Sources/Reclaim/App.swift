@@ -7,6 +7,7 @@ struct ReclaimApp: App {
     @State private var nav = AppNavigation()
     @State private var videos = VideosModel()
     @State private var cleanup = MessagesCleanupModel()
+    @State private var similar = SimilarModel()
 
     var body: some Scene {
         WindowGroup("Reclaim") {
@@ -23,6 +24,7 @@ struct ReclaimApp: App {
             .environment(nav)
             .environment(videos)
             .environment(cleanup)
+            .environment(similar)
             .frame(minWidth: 1100, minHeight: 700)
             // `--light` / `--dark` force an appearance, for checking both.
             .preferredColorScheme(CommandLine.arguments.contains("--light") ? .light
