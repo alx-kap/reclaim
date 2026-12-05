@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// A grid of photo/video tiles. Clicking a tile toggles its selection (when selectable) and
-/// focuses it, so the inspector can show its details. Space previews the focused tile.
+/// focuses it, so the inspector can show its details. From the keyboard, the arrow keys move
+/// the focus and Space toggles the focused tile (or previews it when nothing is selectable).
 struct MediaGrid<Item: Identifiable, Tile: View>: View {
     let items: [Item]
     @Binding var selection: Set<Item.ID>
@@ -10,16 +11,18 @@ struct MediaGrid<Item: Identifiable, Tile: View>: View {
     var minTileWidth: CGFloat = 168
     var onPreview: (Item) -> Void = { _ in }
     @ViewBuilder var tile: (Item, _ isSelected: Bool) -> Tile
+    @State private var width: CGFloat = 0
+
+    private let spacing: CGFloat = 18
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: minTileWidth), spacing: 18, alignment: .top)],
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: minTileWidth), spacing: spacing, alignment: .top)],
                   alignment: .leading, spacing: 22) {
             ForEach(items) { item in
                 let isSelected = selection.contains(item.id)
                 Button {
                     focus = item.id
-                    guard isSelectable else { return }
-                    if isSelected { selection.remove(item.id) } else { selection.insert(item.id) }
+                    toggle(item)
                 } label: {
                     tile(item, isSelected)
                 }
@@ -33,16 +36,36 @@ struct MediaGrid<Item: Identifiable, Tile: View>: View {
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
-        .onKeyPress(.space) {
-            guard let focus, let item = items.first(where: { $0.id == focus }) else { return .ignored }
-            onPreview(item)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .focusable()
+        .focusEffectDisabled()
+        .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow, .space]) { press in
+            guard !items.isEmpty else { return .ignored }
+            let index = items.firstIndex { $0.id == focus }
+            if press.key == .space {
+                guard let index else { return .ignored }
+                if isSelectable { toggle(items[index]) } else { onPreview(items[index]) }
+                return .handled
+            }
+            let columns = max(1, Int((width + spacing) / (minTileWidth + spacing)))
+            let step = switch press.key {
+            case .leftArrow: -1
+            case .rightArrow: 1
+            case .upArrow: -columns
+            default: columns
+            }
+            let next = index.map { min(max($0 + step, 0), items.count - 1) } ?? 0
+            focus = items[next].id
             return .handled
         }
     }
+
+    private func toggle(_ item: Item) {
+        guard isSelectable else { return }
+        if selection.contains(item.id) { selection.remove(item.id) } else { selection.insert(item.id) }
+    }
 }
 
-/// One photo or video in a `MediaGrid`: thumbnail, selection check, badges, a title (usually
-/// the date) and a subtitle (usually what it saves).
 /// What a tile shows over its thumbnail while a job works on it.
 enum MediaTileStatus: Equatable { case idle, working(String), done(String) }
 

@@ -79,7 +79,7 @@ struct VideosView: View {
         if let error = model.loadError {
             ContentUnavailableView("Couldn't read your videos", systemImage: "exclamationmark.triangle", description: Text(error))
         } else if model.isLoading {
-            ProgressView("Looking for videos…").frame(maxWidth: .infinity).padding(.vertical, 80)
+            LoadingState(text: "Looking for videos…")
         } else if let summary = model.summary, summary.kind == .removal, summary.removed > 0 {
             DoneState(freed: DS.size(summary.saved), detail: "\(summary.removed) video\(summary.removed == 1 ? "" : "s") made smaller") {
                 Button("Done") { model.summary = nil }.primaryAction()
@@ -202,7 +202,7 @@ struct VideosView: View {
         let n = model.selectedIdle.count
         let saving = model.selectedIdle.reduce(Int64(0)) { $0 + max(0, $1.bytes - (model.after($1) ?? $1.bytes)) }
         if let error = model.lastError {
-            Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(DS.Color.destructive).lineLimit(2)
+            Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(DS.Color.warning).lineLimit(2)
             Spacer()
         } else if model.isRunning {
             ProgressView().controlSize(.small)
@@ -289,7 +289,7 @@ struct SummaryLine: View {
     var body: some View {
         HStack(spacing: DS.Space.s) {
             Image(systemName: summary.failed.isEmpty ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                .foregroundStyle(summary.failed.isEmpty ? DS.Color.freed : DS.Color.destructive)
+                .foregroundStyle(summary.failed.isEmpty ? DS.Color.freed : DS.Color.warning)
             Text(text).lineLimit(1)
             if !summary.skipped.isEmpty || !summary.failed.isEmpty {
                 Button("Details") { showDetails = true }
@@ -318,7 +318,7 @@ struct SummaryLine: View {
         VStack(alignment: .leading, spacing: DS.Space.s) {
             ForEach(summary.failed) { line in
                 Label { VStack(alignment: .leading) { Text(line.name); Text(line.reason).font(DS.Font.label).foregroundStyle(DS.Color.secondaryText) } }
-                    icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(DS.Color.destructive) }
+                    icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(DS.Color.warning) }
             }
             ForEach(summary.skipped) { line in
                 Label { VStack(alignment: .leading) { Text(line.name); Text(line.reason).font(DS.Font.label).foregroundStyle(DS.Color.secondaryText) } }

@@ -24,6 +24,9 @@ struct ReclaimApp: App {
             .environment(videos)
             .environment(cleanup)
             .frame(minWidth: 1100, minHeight: 700)
+            // `--light` / `--dark` force an appearance, for checking both.
+            .preferredColorScheme(CommandLine.arguments.contains("--light") ? .light
+                                  : CommandLine.arguments.contains("--dark") ? .dark : nil)
         }
         .defaultSize(width: 1280, height: 860)
         .commands { ReclaimCommands(model: model, nav: nav) }

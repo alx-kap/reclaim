@@ -41,11 +41,14 @@ struct MessagesCleanupView: View {
 
     var body: some View {
         Group {
-            if model.messages == nil {
-                ContentUnavailableView("Messages not read yet", systemImage: "message",
-                                       description: Text("Reclaim needs Full Disk Access to read Messages."))
+            if model.messages == nil && model.fullDiskAccess != .granted {
+                PermissionNeeded(title: "Full Disk Access needed",
+                                 message: "To read a copy of your Messages database, turn on Reclaim in System Settings → Privacy & Security → Full Disk Access. Reclaim never changes Messages.",
+                                 button: "Open Settings") { NSWorkspace.shared.open(FullDiskAccess.settingsURL) }
+            } else if model.messages == nil {
+                LoadingState(text: "Reading Messages…")
             } else if model.matchScan.isRunning && model.photoMatches.isEmpty {
-                ProgressView("Comparing Messages with your Photos library…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                LoadingState(text: "Comparing Messages with your Photos library…")
             } else {
                 CleanupJob(cleanup: cleanup)
             }
@@ -195,7 +198,7 @@ private struct HowToDelete: View {
             Label("⌘-click the rows marked In Photos here. Same order, names and sizes.", systemImage: "2.circle")
             Label("Click Delete.", systemImage: "3.circle")
             Text("This deletes them from iCloud and all your devices, for good. Your texts stay.")
-                .foregroundStyle(DS.Color.destructive).padding(.top, 4)
+                .foregroundStyle(DS.Color.warning).padding(.top, 4)
         }
         .font(DS.Font.body)
         .fixedSize(horizontal: false, vertical: true)

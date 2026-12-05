@@ -41,8 +41,10 @@ enum DS {
     enum Color {
         /// Only for space that has been freed.
         static let freed = SwiftUI.Color(light: 0x1A7F37, dark: 0x32D74B)
-        /// Only for actions that delete.
+        /// Only for actions that delete (button fill; white text on it is ≥ 4.5:1).
         static let destructive = SwiftUI.Color(light: 0xC2410C, dark: 0xC2410C)
+        /// Warning text and icons; lighter in dark mode so it stays ≥ 4.5:1 on the window.
+        static let warning = SwiftUI.Color(light: 0xB23A0A, dark: 0xFF9F5A)
         /// Text that supports a label; still ≥ 4.5:1 on the window background.
         static let secondaryText = SwiftUI.Color(light: 0x56565B, dark: 0xAEAEB2)
         static let separator = SwiftUI.Color(nsColor: .separatorColor)

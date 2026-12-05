@@ -21,7 +21,7 @@ struct MessagesView: View {
             } else if let b = model.messagesBreakdown {
                 content(b)
             } else {
-                ProgressView("Reading Messages…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                LoadingState(text: "Reading Messages…")
             }
         }
         .inspector(isPresented: $showsInspector) {
@@ -124,7 +124,7 @@ struct KeepMessagesCard: View {
             .font(DS.Font.body).monospacedDigit()
             Label("Set in Messages → Settings → General → Keep messages. It deletes texts too, on all your devices, and can't be undone.",
                   systemImage: "exclamationmark.triangle")
-                .font(DS.Font.body).foregroundStyle(DS.Color.destructive)
+                .font(DS.Font.body).foregroundStyle(DS.Color.warning)
         }
     }
 }

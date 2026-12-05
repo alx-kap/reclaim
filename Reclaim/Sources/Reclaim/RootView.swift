@@ -6,7 +6,8 @@ struct RootView: View {
     @Environment(AuditModel.self) private var model
 
     var body: some View {
-        if model.onboardingDone {
+        // `--welcome` shows the welcome screen again without forgetting that it was done (for checking it).
+        if model.onboardingDone && !CommandLine.arguments.contains("--welcome") {
             MainView()
         } else {
             OnboardingView()

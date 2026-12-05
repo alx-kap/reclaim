@@ -28,7 +28,7 @@ struct PhotosView: View {
             } else if let b = model.photosBreakdown {
                 content(b)
             } else {
-                ProgressView("Reading your library…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                LoadingState(text: "Reading your library…")
             }
         }
         .inspector(isPresented: $showsInspector) {

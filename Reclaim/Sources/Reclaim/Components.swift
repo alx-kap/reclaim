@@ -21,3 +21,18 @@ struct PermissionNeeded: View {
         }
     }
 }
+
+/// What a screen shows while it reads data for the first time.
+struct LoadingState: View {
+    let text: String
+
+    var body: some View {
+        VStack(spacing: DS.Space.m) {
+            ProgressView().controlSize(.large)
+            Text(text).font(.system(size: 17)).foregroundStyle(DS.Color.secondaryText)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.vertical, 60)
+        .accessibilityElement(children: .combine)
+    }
+}
