@@ -64,6 +64,7 @@ private struct GalleryHome: View {
             }
             .padding(.horizontal, DS.Space.page).padding(.vertical, 40)
             .frame(maxWidth: 860, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }
@@ -218,6 +219,7 @@ private struct GallerySteps: View {
             }
             .padding(.horizontal, DS.Space.page).padding(.vertical, 40)
             .frame(maxWidth: 860, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }

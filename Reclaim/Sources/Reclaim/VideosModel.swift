@@ -37,7 +37,10 @@ final class VideosModel {
     private(set) var candidates: [VideoCandidate] = []
     private(set) var loadError: String?
     private(set) var isLoading = false
-    var defaultPreset: ReencodeProfile.Preset = .balanced
+    /// Batch quality; remembered between launches and set in Settings too.
+    var defaultPreset: ReencodeProfile.Preset = ReencodeProfile.Preset(rawValue: UserDefaults.standard.string(forKey: "defaultPreset") ?? "") ?? .balanced {
+        didSet { UserDefaults.standard.set(defaultPreset.rawValue, forKey: "defaultPreset") }
+    }
     var overrides: [String: ReencodeProfile.Preset] = [:]
     var checked: Set<String> = []
     private(set) var status: [String: Status] = [:]

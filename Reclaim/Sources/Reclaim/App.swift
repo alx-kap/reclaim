@@ -4,6 +4,9 @@ import ReclaimCore
 @main
 struct ReclaimApp: App {
     @State private var model = AuditModel()
+    @State private var nav = AppNavigation()
+    @State private var videos = VideosModel()
+    @State private var cleanup = MessagesCleanupModel()
 
     var body: some Scene {
         WindowGroup("Reclaim") {
@@ -14,11 +17,47 @@ struct ReclaimApp: App {
                     SpikeView()
                 } else {
                     RootView()
-                        .environment(model)
                 }
             }
+            .environment(model)
+            .environment(nav)
+            .environment(videos)
+            .environment(cleanup)
             .frame(minWidth: 1100, minHeight: 700)
         }
         .defaultSize(width: 1280, height: 860)
+        .commands { ReclaimCommands(model: model, nav: nav) }
+
+        Settings {
+            SettingsView()
+                .environment(model)
+                .environment(videos)
+        }
+    }
+}
+
+/// Menu bar commands, so every feature is reachable from the keyboard.
+struct ReclaimCommands: Commands {
+    let model: AuditModel
+    let nav: AppNavigation
+
+    var body: some Commands {
+        CommandGroup(after: .newItem) {
+            Button("Export Audit…") { exportAudit(model) }
+                .keyboardShortcut("e")
+        }
+        CommandGroup(before: .toolbar) {
+            Button("Check Again") { model.checkAgain() }
+                .keyboardShortcut("r")
+            Button("Check iCloud…") { nav.showsICloudSheet = true }
+                .keyboardShortcut("i", modifiers: [.command, .shift])
+            Divider()
+        }
+        CommandMenu("Go") {
+            ForEach(Array(SidebarItem.allCases.enumerated()), id: \.element) { i, item in
+                Button(item.title) { nav.section = item }
+                    .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")))
+            }
+        }
     }
 }

@@ -235,9 +235,7 @@ private struct FreedBadge: View {
     let gone: Set<String>
 
     var body: some View {
-        let goneBytes = (model.messages?.attachments ?? []).filter { gone.contains($0.guid) }.reduce(Int64(0)) { $0 + $1.bytes }
-        let now = (model.messagesBreakdown?.total.bytes ?? 0) - goneBytes
-        let freed = max(0, (model.savingsBaseline?.measuredBytes ?? now) - now)
+        let freed = model.messagesDeletedBytes(gone: gone)
         VStack(alignment: .trailing, spacing: 2) {
             Text(bytes(freed)).font(.title2.bold()).monospacedDigit()
                 .contentTransition(.numericText()).animation(.smooth, value: freed)
