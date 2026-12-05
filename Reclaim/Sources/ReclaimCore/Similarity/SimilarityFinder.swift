@@ -31,6 +31,18 @@ public struct SimilarityFinder: Sendable {
 
     public init(store: SimilarityStore) { self.store = store }
 
+    /// The library as the person sees it: Reclaim's own test albums ("Reclaim Test", "Reclaim
+    /// Trial") don't count as albums, so a test copy isn't protected just for being a test copy.
+    public static func discountingScaffolding(_ assets: [AssetRecord], membership: [String: Int] = TestSetGuard.scaffoldingMembership()) -> [AssetRecord] {
+        guard !membership.isEmpty else { return assets }
+        return assets.map { a in
+            guard let n = membership[a.localIdentifier] else { return a }
+            var a = a
+            a.userAlbumCount = max(0, a.userAlbumCount - n)
+            return a
+        }
+    }
+
     public func run(assets: [AssetRecord], threshold: Double = SimilarRuns.defaultThreshold,
                     progress: @escaping @Sendable (Progress) -> Void = { _ in }) async throws -> Result {
         let (photoGroups, distances, failedPhotos) = try await photos(assets, threshold: threshold, progress: progress)

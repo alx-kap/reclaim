@@ -34,23 +34,24 @@ final class SimilarModel {
     func load(from photos: AuditIndexer.PhotosData?) {
         guard let photos, !photos.assets.isEmpty, task == nil else { return }
         if state == .ready, loadedFrom == photos.scannedAt { return }
-        let assets = photos.assets
+        let rawAssets = photos.assets
         let scannedAt = photos.scannedAt
         if groups.isEmpty { state = .working("Looking for similar photos…", nil) }
         task = Task {
-            let result = await Task.detached(priority: .utility) { () -> Result<[ScoredGroup], Error> in
+            let result = await Task.detached(priority: .utility) { () -> Result<([AssetRecord], [ScoredGroup]), Error> in
                 do {
+                    let assets = SimilarityFinder.discountingScaffolding(rawAssets)
                     let finder = SimilarityFinder(store: try SimilarityStore())
                     let found = try await finder.run(assets: assets) { p in
                         Task { @MainActor in self.progress(p) }
                     }
-                    return .success(try await finder.scored(found, assets: assets) { p in
+                    return .success((assets, try await finder.scored(found, assets: assets) { p in
                         Task { @MainActor in self.progress(p) }
-                    })
+                    }))
                 } catch { return .failure(error) }
             }.value
             switch result {
-            case .success(let scored):
+            case .success(let (assets, scored)):
                 self.assets = Dictionary(assets.map { ($0.localIdentifier, $0) }, uniquingKeysWith: { a, _ in a })
                 self.groups = scored
                 self.state = .ready
@@ -143,7 +144,9 @@ final class SimilarModel {
     var totalFreed: Int64 { history.reduce(0) { $0 + $1.savedBytes } }
 
     /// Confirmed groups that can be removed now: something to remove, and every member passes
-    /// the guard (the kept photo may take over favorites and albums, so it counts too).
+    /// the guard (the kept photo may take over favorites and albums, so it counts too). Test
+    /// copies of a video can share a group with the real video (duplicates ignore dates); such
+    /// mixed groups are never removable.
     var removable: [ScoredGroup] {
         reviewable.filter { isConfirmed($0) && !toRemove($0).isEmpty && $0.group.assetIDs.allSatisfy(allowed.contains) }
     }

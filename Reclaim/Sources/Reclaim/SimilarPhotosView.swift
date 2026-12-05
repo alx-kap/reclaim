@@ -204,7 +204,10 @@ struct SimilarPhotosView: View {
         let g = order[index]
         switch press.key {
         case .return:
+            // The group leaves this list, so the focus moves on to the next one (or back one at the end).
+            let next = index + 1 < order.count ? order[index + 1].id : (index > 0 ? order[index - 1].id : nil)
             withAnimation(.snappy) { model.isConfirmed(g) ? model.reopen(g) : model.confirm(g) }
+            focused = next
             return .handled
         case .space:
             let start = g.picks.first(where: \.isKeeper)?.assetID ?? g.group.assetIDs[0]

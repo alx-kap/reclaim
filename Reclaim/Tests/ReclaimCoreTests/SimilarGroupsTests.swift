@@ -78,3 +78,13 @@ private func video(_ id: String, _ duration: TimeInterval, w: Int = 1920, h: Int
     #expect(SimilarRuns.split(["a", "b", "c", "d", "e"], threshold: 0.45, distance: d) == [["a", "b", "c", "d", "e"]])
     #expect(SimilarRuns.split(["a", "b", "c", "d", "e"], threshold: 0.45, maxDrift: 0.5, distance: d) == [["a", "b", "c"], ["d", "e"]])
 }
+
+/// Reclaim's own test albums don't make a photo "in an album" (protected).
+@Test func scaffoldingAlbumsDontProtect() {
+    let a = AssetRecord(localIdentifier: "copy", mediaKind: .image, userAlbumCount: 2)   // Reclaim Test + Test B
+    let b = AssetRecord(localIdentifier: "real", mediaKind: .image, userAlbumCount: 1)
+    let out = SimilarityFinder.discountingScaffolding([a, b], membership: ["copy": 1])
+    #expect(out[0].userAlbumCount == 1)   // still in Test B, which stands in for a real album
+    #expect(out[1].userAlbumCount == 1)
+    #expect(!SimilarityFinder.discountingScaffolding([a], membership: ["copy": 2])[0].isProtectedFromAutoSelection)
+}

@@ -69,6 +69,19 @@ public enum TestSetGuard {
         return Set(ids).subtracting(bad)
     }
 
+    /// Reclaim's own albums that don't count as the person's: "Reclaim Test" and "Reclaim Trial".
+    /// ("Reclaim Test B" stands in for a real album, so test copies in it are protected like one.)
+    public static var scaffoldingAlbums: [PHAssetCollection] { userAlbums(titled: albumTitle) + userAlbums(titled: trialAlbumTitle) }
+
+    /// How many scaffolding albums each item is in (items in none are left out).
+    public static func scaffoldingMembership() -> [String: Int] {
+        var counts: [String: Int] = [:]
+        for album in scaffoldingAlbums {
+            for id in members(of: [album]) { counts[id, default: 0] += 1 }
+        }
+        return counts
+    }
+
     static func members(of albums: [PHAssetCollection]) -> Set<String> {
         var ids = Set<String>()
         let o = PHFetchOptions(); o.includeHiddenAssets = true

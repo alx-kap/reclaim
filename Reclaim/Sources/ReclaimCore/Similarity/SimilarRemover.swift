@@ -77,16 +77,22 @@ public final class SimilarRemover: @unchecked Sendable {
             let remove = g.remove.filter { Self.fetch($0) != nil }
             if !remove.isEmpty { live.append(.init(groupID: g.groupID, keep: g.keep, remove: remove)) }
         }
-        let scaffolding = Set([TestSetGuard.albumTitle, TestSetGuard.secondAlbumTitle, TestSetGuard.trialAlbumTitle]
-            .flatMap { TestSetGuard.userAlbums(titled: $0).map(\.localIdentifier) })
+        let scaffolding = Set(TestSetGuard.scaffoldingAlbums.map(\.localIdentifier))
         var steps = SimilarRemoval.plan(live, isFavorite: { Self.fetch($0)?.isFavorite ?? false },
                                         albums: { id in Self.fetch(id).map { Set(ReplaceEngine.userAlbumIDs($0)) } ?? [] },
                                         scaffolding: scaffolding)
-        guard !steps.isEmpty else { return result }
-
         // The guard covers everything this changes: removed items, and kept photos that gain a
-        // favorite flag or albums.
-        try TestSetGuard.check(steps.flatMap(\.remove) + steps.filter(\.changesKeeper).map(\.keeper), registry: registry)
+        // favorite flag or albums. A group that fails is left alone; the rest go ahead.
+        steps = steps.filter { s in
+            do {
+                try TestSetGuard.check(s.remove + (s.changesKeeper ? [s.keeper] : []), registry: registry)
+                return true
+            } catch {
+                result.skipped[s.groupID] = "\(error)"
+                return false
+            }
+        }
+        guard !steps.isEmpty else { return result }
 
         // Journal first.
         let batch = "similar-" + UUID().uuidString.prefix(8)
