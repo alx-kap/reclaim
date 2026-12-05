@@ -145,6 +145,23 @@ public enum SimilarityCheck {
         // Re-split the reviewed groups under other rules. "Explained": every part holds at least
         // one photo the author kept (the new grouping matches their choice). "Split agreed": a
         // group they accepted with one keeper would now become several parts (more keepers).
+        // The current scorer against the author's choices (decisions keep the suggestion they
+        // were made with; this rescores the same members).
+        var agreedNow = 0, counted = 0, exactKeepers = 0, coveredMore = 0, more = 0
+        for d in review.decisions.values where d.isConfirmed && d.keep.count < d.members.count {
+            let members = d.members.compactMap { byID[$0] }
+            let feats = (try? store.features(for: members)) ?? [:]
+            let g = ShotScorer.score(SimilarGroup(kind: byID[d.members[0]]?.mediaKind == .video ? .videos : .photos, assetIDs: d.members),
+                                     assets: byID, features: feats)
+            let now = Set(g.keepers.map(\.assetID))
+            counted += 1
+            if now == d.keep { agreedNow += 1 }
+            if now.isSubset(of: d.keep) { exactKeepers += 1 }
+            if d.keep != d.suggested { more += 1; if d.keep.isSubset(of: now) || now == d.keep { coveredMore += 1 } }
+        }
+        r.add("")
+        r.add("Current scorer vs the review: exact \(agreedNow) of \(counted) · every suggested keeper also kept by the author \(exactKeepers) of \(counted) · disagreements now covered \(coveredMore) of \(more)")
+
         r.add("")
         r.add("Rules against the review (confirmed photo groups):")
         let reviewed = review.decisions.values.filter { $0.isConfirmed && byID[$0.members[0]]?.mediaKind == .image }
