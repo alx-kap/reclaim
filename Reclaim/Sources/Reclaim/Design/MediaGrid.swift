@@ -24,6 +24,12 @@ struct MediaGrid<Item: Identifiable, Tile: View>: View {
                     tile(item, isSelected)
                 }
                 .buttonStyle(.plain)
+                .background {
+                    // The tile the inspector shows, like a selection in Finder.
+                    RoundedRectangle(cornerRadius: DS.Radius.tile + 4).fill(Color.accentColor.opacity(0.14))
+                        .padding(-6)
+                        .opacity(focus == item.id ? 1 : 0)
+                }
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }

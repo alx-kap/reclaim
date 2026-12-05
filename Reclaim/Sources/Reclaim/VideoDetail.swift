@@ -25,21 +25,21 @@ struct VideoDetail: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Thumbnail(id: video.id, pixels: 800)
+                    .clipShape(RoundedRectangle(cornerRadius: DS.Radius.tile))
                     .aspectRatio(CGFloat(max(video.pixelWidth, 1)) / CGFloat(max(video.pixelHeight, 1)), contentMode: .fit)
                     .frame(maxHeight: 260)
                     .frame(maxWidth: .infinity)
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(video.creationDate?.formatted(date: .long, time: .shortened) ?? video.filename).font(.headline)
-                    Text("\(video.resolution.rawValue) · \(video.pixelWidth) × \(video.pixelHeight) · \(duration(video.duration)) · \(bytes(video.bytes))")
-                        .font(.callout).foregroundStyle(.secondary)
+                    Text(video.creationDate?.formatted(date: .long, time: .shortened) ?? video.filename).font(DS.Font.headline)
+                    Text("\(video.resolution.rawValue) · \(video.pixelWidth) × \(video.pixelHeight) · \(duration(video.duration)) · \(DS.size(video.bytes))")
+                        .font(DS.Font.body).foregroundStyle(DS.Color.secondaryText)
                 }
 
                 if let why = video.excludedBecause, model.shrunk[video.id] == nil {
-                    Label(why, systemImage: "info.circle").foregroundStyle(.secondary)
-                    Text("Reclaim leaves these videos as they are.").font(.callout).foregroundStyle(.secondary)
+                    Label(why, systemImage: "info.circle").font(DS.Font.body).foregroundStyle(DS.Color.secondaryText)
                 } else if let saved = model.shrunk[video.id] {
-                    Label("Shrunk by Reclaim, \(bytes(saved)) saved", systemImage: "checkmark.seal.fill").foregroundStyle(.green)
+                    Label("Made smaller · \(DS.size(saved)) saved", systemImage: "checkmark.seal.fill").font(DS.Font.bodyStrong).foregroundStyle(DS.Color.freed)
                     HStack {
                         Button {
                             model.loadPlayback(video.id)
@@ -51,19 +51,18 @@ struct VideoDetail: View {
                             }
                         }
                         .disabled({ if case .loading = model.playback[video.id] { true } else { false } }())
+                        .help("The original is in Recently Deleted, so only the new copy can be played.")
                     }
                     if case .failed(let e) = model.playback[video.id] {
                         Label("Couldn't load: \(e)", systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
                     }
-                    Text("The original is in Photos → Recently Deleted for 30 days after you removed it, so it can't be shown next to this one.")
-                        .font(.caption).foregroundStyle(.secondary)
                     StepList(current: .done(saved: saved))
                 } else {
                     if case .ready = status { readyActions }
                     quality(status)
                     preview
                     Divider()
-                    Text("What happens").font(.headline)
+                    Text("What Happens").font(DS.Font.headline)
                     StepList(current: status)
                     Divider()
                     kept
@@ -105,9 +104,7 @@ struct VideoDetail: View {
     private var readyActions: some View {
         VStack(alignment: .leading, spacing: 8) {
             Label("New copy is ready and checked", systemImage: "checkmark.circle.fill")
-                .font(.headline).foregroundStyle(.green)
-            Text("Watch it next to the original before you remove anything.")
-                .font(.callout).foregroundStyle(.secondary)
+                .font(DS.Font.bodyStrong).foregroundStyle(DS.Color.freed)
             HStack {
                 Button {
                     model.loadFullCompare(video.id)
@@ -127,13 +124,13 @@ struct VideoDetail: View {
             }
         }
         .padding(12)
-        .background(.green.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+        .background(DS.Color.freed.opacity(0.08), in: RoundedRectangle(cornerRadius: DS.Radius.control))
     }
 
     @ViewBuilder
     private func quality(_ status: VideosModel.Status) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Quality for this video").font(.headline)
+            Text("Quality for This Video").font(DS.Font.headline)
             Picker("Quality", selection: Binding(
                 get: { model.overrides[video.id] ?? model.defaultPreset },
                 set: { model.overrides[video.id] = $0 == model.defaultPreset ? nil : $0 })) {
@@ -142,9 +139,9 @@ struct VideoDetail: View {
             .pickerStyle(.segmented).labelsHidden()
             .disabled(!status.isStartable)
             if let est = model.after(video) {
-                Text(model.isMeasured(video) ? "New copy: \(bytes(est)), saving \(bytes(video.bytes - est))."
-                                             : "About \(bytes(est)) after, saving ~\(bytes(video.bytes - est)).")
-                    .font(.callout).foregroundStyle(.secondary)
+                Text(model.isMeasured(video) ? "\(DS.size(est)) after · saves \(DS.size(video.bytes - est))"
+                                             : "About \(DS.size(est)) after · saves \(DS.size(video.bytes - est))")
+                    .font(DS.Font.body).foregroundStyle(DS.Color.secondaryText)
                     .contentTransition(.numericText())
                     .animation(.snappy, value: est)
             }
@@ -157,9 +154,8 @@ struct VideoDetail: View {
         VStack(alignment: .leading, spacing: 8) {
             switch model.previews[video.id] {
             case .none:
-                Button { model.makePreview(video.id) } label: { Label("Preview Quality", systemImage: "eye") }
-                Text("Encodes 10 seconds so you can compare it with the original. Nothing changes in Photos.")
-                    .font(.caption).foregroundStyle(.secondary)
+                Button { model.makePreview(video.id) } label: { Label("Preview 10 Seconds", systemImage: "eye") }
+                    .help("Encodes 10 seconds to compare with the original. Nothing changes in Photos.")
             case .working(let text, let f):
                 HStack {
                     ProgressRing(fraction: f).frame(width: 16, height: 16)
@@ -171,8 +167,8 @@ struct VideoDetail: View {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("\(p.title): \(verdict(r.ssim))").font(.callout.weight(.medium))
-                        Text("Sample came out at \(Int((r.ratio * 100).rounded()))% of the original’s size.")
-                            .font(.caption).foregroundStyle(.secondary)
+                        Text("\(Int((r.ratio * 100).rounded()))% of the original’s size")
+                            .font(DS.Font.label).foregroundStyle(DS.Color.secondaryText)
                     }
                     Spacer()
                     Button("Compare…") { comparing = true }
@@ -204,12 +200,11 @@ struct VideoDetail: View {
 
     private var kept: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Kept on the new copy").font(.headline)
+            Text("Kept on the New Copy").font(DS.Font.headline)
+                .help("Not carried: People names, captions, Memories. Edited videos are never touched.")
             ForEach(keptItems, id: \.self) { item in
-                Label(item, systemImage: "checkmark").font(.callout)
+                Label(item, systemImage: "checkmark").font(DS.Font.body)
             }
-            Text("Not carried: People names, captions, Memories. Edited videos are never touched.")
-                .font(.caption).foregroundStyle(.secondary).padding(.top, 2)
         }
     }
 
