@@ -9,6 +9,7 @@ struct HomeView: View {
     @Environment(AppNavigation.self) private var nav
     @Environment(VideosModel.self) private var videos
     @Environment(MessagesCleanupModel.self) private var cleanup
+    @Environment(SimilarModel.self) private var similar
 
     private struct Job: Identifiable {
         let id: SidebarItem
@@ -33,6 +34,11 @@ struct HomeView: View {
                                 title: "Remove Messages videos you already have in Photos",
                                 detail: "\(t.count.formatted()) videos · your texts stay", bytes: t.bytes))
             }
+        }
+        if similar.state == .ready, similar.possibleBytes > 0 {
+            list.append(Job(id: .similar, symbol: "square.on.square", tint: DS.Color.livePhotos,
+                            title: "Remove extra shots of the same moment",
+                            detail: "\(similar.toReviewCount.formatted()) groups · you choose what stays", bytes: similar.possibleBytes))
         }
         return list.sorted { $0.bytes > $1.bytes }
     }
@@ -161,15 +167,16 @@ private struct PermissionRows: View {
     }
 }
 
-/// "20.1 GB freed so far": shrunk videos plus what was deleted from Messages.
+/// "20.1 GB freed so far": shrunk videos, removed extra shots, and what was deleted from Messages.
 private struct FreedSoFar: View {
     @Environment(AuditModel.self) private var model
     @Environment(AppNavigation.self) private var nav
     @Environment(VideosModel.self) private var videos
     @Environment(MessagesCleanupModel.self) private var cleanup
+    @Environment(SimilarModel.self) private var similar
 
     var body: some View {
-        let freed = videos.totalSaved + model.messagesDeletedBytes(gone: cleanup.gone)
+        let freed = videos.totalSaved + similar.totalFreed + model.messagesDeletedBytes(gone: cleanup.gone)
         if freed > 0 {
             HStack(spacing: 10) {
                 Image(systemName: "checkmark").font(.system(size: 15, weight: .bold)).foregroundStyle(DS.Color.freed)

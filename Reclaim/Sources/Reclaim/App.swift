@@ -7,6 +7,7 @@ struct ReclaimApp: App {
     @State private var nav = AppNavigation()
     @State private var videos = VideosModel()
     @State private var cleanup = MessagesCleanupModel()
+    @State private var similar = SimilarModel()
 
     var body: some Scene {
         WindowGroup("Reclaim") {
@@ -23,13 +24,14 @@ struct ReclaimApp: App {
             .environment(nav)
             .environment(videos)
             .environment(cleanup)
+            .environment(similar)
             .frame(minWidth: 1100, minHeight: 700)
             // `--light` / `--dark` force an appearance, for checking both.
             .preferredColorScheme(CommandLine.arguments.contains("--light") ? .light
                                   : CommandLine.arguments.contains("--dark") ? .dark : nil)
         }
         .defaultSize(width: 1280, height: 860)
-        .commands { ReclaimCommands(model: model, nav: nav) }
+        .commands { ReclaimCommands(model: model, nav: nav, similar: similar) }
 
         Settings {
             SettingsView()
@@ -43,6 +45,7 @@ struct ReclaimApp: App {
 struct ReclaimCommands: Commands {
     let model: AuditModel
     let nav: AppNavigation
+    @Bindable var similar: SimilarModel
 
     var body: some Commands {
         CommandGroup(after: .newItem) {
@@ -54,6 +57,9 @@ struct ReclaimCommands: Commands {
                 .keyboardShortcut("r")
             Button("Check iCloud…") { nav.showsICloudSheet = true }
                 .keyboardShortcut("i", modifiers: [.command, .shift])
+            Picker("Sort Similar Photos By", selection: $similar.sort) {
+                ForEach(SimilarModel.Sort.allCases) { Text($0.rawValue).tag($0) }
+            }
             Divider()
         }
         CommandMenu("Go") {
