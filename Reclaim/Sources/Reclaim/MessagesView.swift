@@ -380,19 +380,22 @@ struct AttachmentThumb: View {
     let path: String?
     let kind: AttachmentRecord.Kind
     var size: CGFloat = 48
+    /// Wider than tall for video rows; square when nil.
+    var width: CGFloat?
+    var cornerRadius: CGFloat = 4
     @State private var image: CGImage?
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 4).fill(.quaternary)
+            RoundedRectangle(cornerRadius: cornerRadius).fill(.quaternary)
             if let image { Image(decorative: image, scale: 1).resizable().scaledToFill() }
             else { Image(systemName: kind == .video ? "video" : "doc").foregroundStyle(.secondary) }
         }
-        .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: 4))
+        .frame(width: width ?? size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
         .task(id: path) {
             guard let path else { return }
-            let request = QLThumbnailGenerator.Request(fileAt: URL(fileURLWithPath: path), size: CGSize(width: size * 2, height: size * 2),
+            let request = QLThumbnailGenerator.Request(fileAt: URL(fileURLWithPath: path), size: CGSize(width: (width ?? size) * 2, height: size * 2),
                                                        scale: 2, representationTypes: .thumbnail)
             image = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request).cgImage
         }

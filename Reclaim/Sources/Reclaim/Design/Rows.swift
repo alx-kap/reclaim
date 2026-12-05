@@ -76,11 +76,11 @@ struct StepRow<Accessory: View>: View {
                 .foregroundStyle(.white)
                 .accessibilityHidden(true)
             Text(title).font(DS.Font.rowTitle)
+                .accessibilityLabel("Step \(number)\(isDone ? ", done" : ""): \(title)")
             Spacer(minLength: DS.Space.l)
             accessory
         }
         .padding(.horizontal, 20).padding(.vertical, 14)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Step \(number)\(isDone ? ", done" : ""): \(title)")
+        .accessibilityElement(children: .contain)
     }
 }
