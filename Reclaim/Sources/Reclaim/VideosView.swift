@@ -210,6 +210,10 @@ struct VideosView: View {
             Spacer()
             Button("Pause") { model.pause() }.secondaryAction()
                 .help("Stops after the current step. Resume continues where it left off.")
+        } else if model.isRemoving {
+            ProgressView().controlSize(.small)
+            Text("Removing originals · confirm in Photos’ dialog")
+            Spacer()
         } else if model.readyCount > 0 {
             Text("\(model.readyCount) smaller cop\(model.readyCount == 1 ? "y is" : "ies are") ready")
                 .font(DS.Font.bodyStrong).contentTransition(.numericText())

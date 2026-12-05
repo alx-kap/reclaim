@@ -15,17 +15,30 @@ struct JobScreen<Controls: View, Content: View, Inspector: View, Actions: View>:
     @ViewBuilder var inspector: Inspector
     @ViewBuilder var actions: Actions
 
+    private var titleBlock: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(DS.Font.title).lineLimit(1).accessibilityAddTraits(.isHeader)
+            HeroNumber(value: heroValue, label: heroLabel, style: .inline, tint: heroTint)
+        }
+        .fixedSize()
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: DS.Space.section) {
-                    HStack(alignment: .bottom, spacing: DS.Space.xl) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(title).font(DS.Font.title).accessibilityAddTraits(.isHeader)
-                            HeroNumber(value: heroValue, label: heroLabel, style: .inline, tint: heroTint)
+                    // Controls sit beside the title when there's room, under it when the inspector
+                    // or a narrow window takes the space; the title never wraps.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .bottom, spacing: DS.Space.xl) {
+                            titleBlock
+                            Spacer(minLength: DS.Space.l)
+                            controls
                         }
-                        Spacer(minLength: DS.Space.l)
-                        controls
+                        VStack(alignment: .leading, spacing: DS.Space.l) {
+                            titleBlock
+                            controls
+                        }
                     }
                     content
                 }

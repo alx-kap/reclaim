@@ -111,7 +111,8 @@ final class VideosModel {
 
     private func sorted(_ list: [VideoCandidate]) -> [VideoCandidate] {
         switch sortOrder {
-        case .saving: list.sorted { ($0.bytes - (after($0) ?? $0.bytes)) > ($1.bytes - (after($1) ?? $1.bytes)) }
+        // By the estimate, not the measured size, so tiles don't jump around while videos are worked on.
+        case .saving: list.sorted { ($0.bytes - (estimate($0) ?? $0.bytes), $1.id) > ($1.bytes - (estimate($1) ?? $1.bytes), $0.id) }
         case .size: list.sorted { $0.bytes > $1.bytes }
         case .newest: list.sorted { ($0.creationDate ?? .distantPast) > ($1.creationDate ?? .distantPast) }
         case .oldest: list.sorted { ($0.creationDate ?? .distantPast) < ($1.creationDate ?? .distantPast) }
@@ -231,7 +232,7 @@ final class VideosModel {
         }
         if !didAutoCheck {
             didAutoCheck = true
-            checked = Set(allEligible.filter { status(of: $0.id).isIdle }.map(\.id))
+            checked = ReencodeCandidates.preselected(allEligible.filter { status(of: $0.id).isIdle })
         }
     }
 

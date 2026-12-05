@@ -16,6 +16,8 @@ public struct VideoCandidate: Sendable, Identifiable, Hashable {
     public var filename: String
     /// Why it can't be re-encoded; nil when it can.
     public var excludedBecause: String?
+    /// User albums besides Reclaim's own test and trial albums (every candidate is in one of those).
+    public var otherAlbumCount: Int = 0
 
     public var resolution: ReencodeProfile.Resolution { .init(width: pixelWidth, height: pixelHeight) }
 
@@ -58,8 +60,25 @@ public enum ReencodeCandidates {
                 pixelWidth: a.pixelWidth, pixelHeight: a.pixelHeight,
                 bytes: video.flatMap { ResourceSize.bytes(of: $0) } ?? 0, isFavorite: a.isFavorite,
                 albumCount: ReplaceEngine.userAlbumIDs(a).count, hasLocation: a.location != nil,
-                filename: video?.originalFilename ?? "", excludedBecause: reason)
+                filename: video?.originalFilename ?? "", excludedBecause: reason,
+                otherAlbumCount: otherAlbums(a))
         }
+    }
+
+    /// What starts selected. CLAUDE.md → Safety rules: favorites and items in the person's own
+    /// albums may be offered, never pre-checked. (Hidden items aren't visible to PhotoKit and
+    /// edited ones are excluded by the engine.)
+    public static func preselected(_ candidates: [VideoCandidate]) -> Set<String> {
+        Set(candidates.filter { $0.excludedBecause == nil && !$0.isFavorite && $0.otherAlbumCount == 0 }.map(\.id))
+    }
+
+    private static func otherAlbums(_ a: PHAsset) -> Int {
+        var n = 0
+        PHAssetCollection.fetchAssetCollectionsContaining(a, with: .album, options: nil).enumerateObjects { c, _, _ in
+            guard c.assetCollectionSubtype == .albumRegular else { return }
+            if c.localizedTitle != TestSetGuard.albumTitle && c.localizedTitle != TestSetGuard.trialAlbumTitle { n += 1 }
+        }
+        return n
     }
 
     /// User-facing wording for engine skip reasons.
