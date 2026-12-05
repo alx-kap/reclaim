@@ -6,7 +6,8 @@ struct RootView: View {
     @Environment(AuditModel.self) private var model
 
     var body: some View {
-        if model.onboardingDone {
+        // `--welcome` shows the welcome screen again without forgetting that it was done (for checking it).
+        if model.onboardingDone && !CommandLine.arguments.contains("--welcome") {
             MainView()
         } else {
             OnboardingView()
@@ -14,112 +15,152 @@ struct RootView: View {
     }
 }
 
+/// Sidebar destinations (docs/UI-OVERHAUL.md §3). Jobs first, then the storage views.
 enum SidebarItem: String, CaseIterable, Identifiable {
-    case overview = "Overview", photos = "Photos", videos = "Shrink Videos", messages = "Messages", cleanup = "Clean Up Messages"
+    case home, videos, cleanup, photos, messages, history
     var id: String { rawValue }
-    var symbol: String {
+
+    var title: String {
         switch self {
-        case .overview: "chart.pie"
-        case .photos: "photo.on.rectangle"
-        case .videos: "film.stack"
-        case .messages: "message"
-        case .cleanup: "sparkles"
+        case .home: "Home"
+        case .videos: "Make Videos Smaller"
+        case .cleanup: "Messages in Photos"
+        case .photos: "Photos"
+        case .messages: "Messages"
+        case .history: "History"
         }
     }
+
+    var symbol: String {
+        switch self {
+        case .home: "house"
+        case .videos: "video"
+        case .cleanup: "message"
+        case .photos: "photo.on.rectangle"
+        case .messages: "bubble.left.and.bubble.right"
+        case .history: "clock"
+        }
+    }
+}
+
+/// Where the main window is, shared with the menu bar commands.
+@MainActor @Observable
+final class AppNavigation {
+    var section: SidebarItem? = .home
+    var showsICloudSheet = false
 }
 
 struct MainView: View {
     @Environment(AuditModel.self) private var model
-    @State private var section: SidebarItem? = .overview
-    @State private var videos = VideosModel()
-    @State private var cleanup = MessagesCleanupModel()
+    @Environment(AppNavigation.self) private var nav
+    @Environment(VideosModel.self) private var videos
+    @Environment(MessagesCleanupModel.self) private var cleanup
 
     var body: some View {
+        @Bindable var nav = nav
         NavigationSplitView {
-            List(SidebarItem.allCases, selection: $section) { s in
-                Label(s.rawValue, systemImage: s.symbol).tag(s)
+            List(selection: $nav.section) {
+                row(.home)
+                Section("Free Up Space") { row(.videos); row(.cleanup) }
+                Section("Your Storage") { row(.photos); row(.messages) }
+                Section { row(.history) }
             }
-            .navigationSplitViewColumnWidth(min: 160, ideal: 180)
-            .safeAreaInset(edge: .bottom) { ScanStatusFooter().padding(10) }
+            .navigationSplitViewColumnWidth(min: 200, ideal: 232)
+            .safeAreaInset(edge: .bottom) { ScanStatusFooter().padding(DS.Space.m) }
         } detail: {
-            switch section ?? .overview {
-            case .overview: OverviewView(open: { section = $0 })
-            case .photos: PhotosView()
+            switch nav.section ?? .home {
+            case .home: HomeView()
             case .videos: VideosView(model: videos)
-            case .messages: MessagesView()
             case .cleanup: MessagesCleanupView(cleanup: cleanup)
+            case .photos: PhotosView()
+            case .messages: MessagesView()
+            case .history: HistoryView()
             }
         }
-        .onAppear { model.start() }
+        .onAppear {
+            model.start()
+            videos.refresh()
+        }
+        .sheet(isPresented: $nav.showsICloudSheet) { CheckICloudSheet() }
         .toolbar {
             ToolbarItem {
-                Button { exportAudit() } label: { Label("Export…", systemImage: "square.and.arrow.up") }
-                    .help("Save the audit as Markdown and CSV files")
-                    .disabled(model.photosBreakdown == nil && model.messagesBreakdown == nil)
-            }
-            ToolbarItem {
-                Button {
-                    model.refreshPermissions()
-                    model.rescanPhotos()
-                    model.rescanMessages()
-                } label: { Label("Rescan", systemImage: "arrow.clockwise") }
-                .help("Check Photos and Messages again")
-                .disabled(model.photosScan.isRunning || model.messagesScan.isRunning)
+                Button { model.checkAgain() } label: { Label("Check Again", systemImage: "arrow.clockwise") }
+                    .help(lastChecked)
+                    .disabled(model.photosScan.isRunning || model.messagesScan.isRunning)
             }
         }
     }
-}
 
-extension MainView {
-    /// Asks for a folder, writes the audit there and shows it in Finder.
-    func exportAudit() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.canCreateDirectories = true
-        panel.prompt = "Export Here"
-        panel.message = "summary.md has totals only (no names), for sharing. The CSV files are for you: conversations.csv includes names."
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        do {
-            let folder = try model.export(to: url)
-            NSWorkspace.shared.activateFileViewerSelecting([folder])
-        } catch {
-            let alert = NSAlert(error: error)
-            alert.runModal()
-        }
+    private func row(_ item: SidebarItem) -> some View {
+        Label(item.title, systemImage: item.symbol).font(DS.Font.body).tag(item)
+    }
+
+    private var lastChecked: String {
+        let dates = [model.photos?.scannedAt, model.messages?.scannedAt].compactMap { $0 }
+        guard let last = dates.min() else { return "Check Photos and Messages again" }
+        return "Checked \(last.formatted(.relative(presentation: .named)))"
     }
 }
 
-/// Scan progress in the sidebar.
+extension AuditModel {
+    /// Rescan everything (toolbar button and View → Check Again).
+    func checkAgain() {
+        refreshPermissions()
+        rescanPhotos()
+        rescanMessages()
+    }
+
+    /// Bytes deleted from Messages since the starting point, as this Mac sees it.
+    func messagesDeletedBytes(gone: Set<String>) -> Int64 {
+        let goneBytes = (messages?.attachments ?? []).filter { gone.contains($0.guid) }.reduce(Int64(0)) { $0 + $1.bytes }
+        let now = (messagesBreakdown?.total.bytes ?? 0) - goneBytes
+        return max(0, (savingsBaseline?.measuredBytes ?? now) - now)
+    }
+}
+
+/// Asks for a folder, writes the audit there and shows it in Finder.
+@MainActor
+func exportAudit(_ model: AuditModel) {
+    let panel = NSOpenPanel()
+    panel.canChooseDirectories = true
+    panel.canChooseFiles = false
+    panel.canCreateDirectories = true
+    panel.prompt = "Export Here"
+    panel.message = "summary.md has totals only (no names), for sharing. The CSV files are for you: conversations.csv includes names."
+    guard panel.runModal() == .OK, let url = panel.url else { return }
+    do {
+        let folder = try model.export(to: url)
+        NSWorkspace.shared.activateFileViewerSelecting([folder])
+    } catch {
+        NSAlert(error: error).runModal()
+    }
+}
+
+/// Scan progress at the bottom of the sidebar; empty when nothing is running.
 struct ScanStatusFooter: View {
     @Environment(AuditModel.self) private var model
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            row("Photos", model.photosScan, model.photos?.scannedAt)
-            row("Messages", model.messagesScan, model.messages?.scannedAt)
-            Text("Nothing is removed without your review.")
-                .font(.caption2).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: DS.Space.s) {
+            row("Photos", model.photosScan)
+            row("Messages", model.messagesScan)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder
-    private func row(_ name: String, _ state: ScanState, _ date: Date?) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            switch state {
-            case .running(let text, let fraction):
-                Text(text).font(.caption).lineLimit(2)
+    private func row(_ name: String, _ state: ScanState) -> some View {
+        switch state {
+        case .running(let text, let fraction):
+            VStack(alignment: .leading, spacing: DS.Space.xs) {
+                Text(text).font(DS.Font.label).lineLimit(2)
                 if let fraction { ProgressView(value: fraction).controlSize(.small) }
                 else { ProgressView().controlSize(.small) }
-            case .failed(let e):
-                Label("\(name): \(e)", systemImage: "exclamationmark.triangle").font(.caption).lineLimit(3)
-            case .idle:
-                if let date {
-                    Text("\(name) checked \(date.formatted(.relative(presentation: .named)))")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
             }
+        case .failed(let e):
+            Label("\(name): \(e)", systemImage: "exclamationmark.triangle").font(DS.Font.label).lineLimit(3)
+        case .idle:
+            EmptyView()
         }
     }
 }

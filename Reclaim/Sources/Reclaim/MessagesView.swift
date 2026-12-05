@@ -7,69 +7,83 @@ import ReclaimCore
 struct MessagesView: View {
     @Environment(AuditModel.self) private var model
     @State private var selectedChat: ConversationRecord.ID?
+    @State private var showsInspector = false
+    @State private var showsBreakdown = false
 
     var body: some View {
-        DetailColumn(isPresented: selectedChat != nil, close: { selectedChat = nil }) {
+        Group {
             if model.fullDiskAccess != .granted && model.messages == nil {
                 PermissionNeeded(title: "Full Disk Access needed",
                                  message: "To read a copy of your Messages database, turn on Reclaim in System Settings → Privacy & Security → Full Disk Access. Reclaim never changes Messages.",
                                  button: "Open Settings") {
                     NSWorkspace.shared.open(FullDiskAccess.settingsURL)
                 }
-                .toolbar { Button("Check again") { model.rescanMessages() } }
             } else if let b = model.messagesBreakdown {
                 content(b)
             } else {
-                ProgressView("Reading Messages…").frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-        } detail: {
-            if let id = selectedChat, let chat = model.messagesBreakdown?.conversations.first(where: { $0.id == id }) {
-                ConversationDetail(chat: chat)
+                LoadingState(text: "Reading Messages…")
             }
         }
+        .inspector(isPresented: $showsInspector) {
+            Group {
+                if let id = selectedChat, let chat = model.messagesBreakdown?.conversations.first(where: { $0.id == id }) {
+                    ConversationDetail(chat: chat)
+                } else {
+                    ContentUnavailableView("No Conversation Selected", systemImage: "bubble.left.and.bubble.right")
+                }
+            }
+            .inspectorColumnWidth(min: 280, ideal: 320, max: 420)
+        }
+        .toolbar {
+            ToolbarItem {
+                Button { showsInspector.toggle() } label: { Label("Details", systemImage: "info.circle") }
+                    .keyboardShortcut("i", modifiers: [.command, .option])
+                    .help("Show details")
+            }
+        }
+        .onChange(of: selectedChat) { if selectedChat != nil { showsInspector = true } }
     }
 
     private func content(_ b: MessagesBreakdown) -> some View {
-        VSplitView {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    Text("Messages").font(.largeTitle.bold())
-                    HStack(spacing: 12) {
-                        StatTile(label: "Attachments", value: bytes(b.total.bytes), detail: "\(b.total.count.formatted()) items")
-                        StatTile(label: "Videos", value: bytes(b.byKind[.video]?.bytes ?? 0),
-                                 detail: "\((b.byKind[.video]?.count ?? 0).formatted()) items")
-                        StatTile(label: "On this Mac", value: "\(Int((Double(b.onThisMac.bytes) / Double(max(b.total.bytes, 1)) * 100).rounded()))%",
-                                 detail: "\(bytes(b.total.bytes - b.onThisMac.bytes)) not downloaded here")
-                        InPhotosTile()
-                        StatTile(label: "Conversations", value: b.conversations.count.formatted(), detail: "with attachments")
-                    }
-                    HStack(alignment: .top, spacing: 16) {
-                        Card(title: "By type") {
-                            let rows = b.byKind.sorted { $0.value.bytes > $1.value.bytes }
-                            let top = rows.first?.value.bytes ?? 1
-                            VStack(spacing: 10) {
-                                ForEach(rows, id: \.key) { kind, t in
-                                    SizeBarRow(label: kindName(kind), value: t.bytes, count: t.count, fraction: Double(t.bytes) / Double(top))
-                                }
-                            }
+        let video = b.byKind[.video]?.bytes ?? 0, image = b.byKind[.image]?.bytes ?? 0
+        return VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: DS.Space.xl) {
+                StorageHeader(title: "Messages", value: DS.size(b.total.bytes), label: headerLabel(b))
+                StorageBar(segments: [
+                    .init(label: "Videos", bytes: video, color: DS.Color.photos),
+                    .init(label: "Photos", bytes: image, color: DS.Color.messages),
+                    .init(label: "Other", bytes: max(0, b.total.bytes - video - image), color: DS.Color.other),
+                ].filter { $0.bytes > 0 })
+                DisclosureGroup(isExpanded: $showsBreakdown.animation()) {
+                    VStack(alignment: .leading, spacing: DS.Space.xl) {
+                        HStack(alignment: .top, spacing: 40) {
+                            TypeTable(rows: b.byKind.sorted { $0.value.bytes > $1.value.bytes }
+                                .map { .init(name: kindName($0.key), count: $0.value.count, bytes: $0.value.bytes) })
+                                .frame(minWidth: 280)
+                            YearChart(years: b.byYear.filter { $0.key != 0 }.sorted { $0.key < $1.key }.map { ($0.key, $0.value.bytes) },
+                                      color: DS.Color.messages, height: 180)
+                                .frame(minWidth: 320)
                         }
-                        Card(title: "By year") {
-                            Chart(b.byYear.filter { $0.key != 0 }.sorted { $0.key < $1.key }, id: \.key) { year, t in
-                                BarMark(x: .value("Year", String(year)), y: .value("GB", gb(t.bytes)))
-                                    .foregroundStyle(Color.accentColor.gradient)
-                            }
-                            .chartYAxisLabel("GB")
-                            .frame(height: 180)
-                        }
+                        KeepMessagesCard()
                     }
-                    KeepMessagesCard()
+                    .padding(.top, DS.Space.m)
+                } label: {
+                    Text("Breakdown").font(DS.Font.headline)
                 }
-                .padding(24)
             }
-            .frame(minHeight: 200, idealHeight: 420)
+            .padding(.horizontal, DS.Space.page).padding(.top, DS.Space.xxl).padding(.bottom, DS.Space.l)
             ConversationTable(conversations: b.conversations, selection: $selectedChat)
-                .frame(minHeight: 200, idealHeight: 360)
         }
+    }
+
+    private func headerLabel(_ b: MessagesBreakdown) -> String {
+        var parts = ["in \(b.conversations.count.formatted()) conversations"]
+        if case .running = model.matchScan, model.photoMatches.isEmpty {
+            parts.append("checking Photos…")
+        } else if model.inPhotosTotal.bytes > 0 {
+            parts.append("\(DS.size(model.inPhotosTotal.bytes)) also in Photos")
+        }
+        return parts.joined(separator: " · ")
     }
 }
 
@@ -85,12 +99,10 @@ struct KeepMessagesCard: View {
         DisclosureGroup(isExpanded: $expanded) {
             details.padding(.top, 10)
         } label: {
-            Text("Keep Messages").font(.headline)
+            Text("Keep Messages").font(DS.Font.headline)
                 .contentShape(Rectangle())
                 .onTapGesture { withAnimation { expanded.toggle() } }
         }
-        .padding(16)
-        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12))
     }
 
     private var details: some View {
@@ -104,32 +116,15 @@ struct KeepMessagesCard: View {
             }
             .pickerStyle(.segmented)
             .frame(maxWidth: 260)
-            HStack(spacing: 12) {
-                StatTile(label: "Would remove", value: bytes(e.bytes), detail: "\(e.attachments.formatted()) attachments")
-                StatTile(label: "Messages", value: hasDays ? e.messages.formatted() : "—", detail: "texts included")
-                StatTile(label: "Already in Photos", value: bytes(e.bytesInPhotos), detail: "of what it removes")
+            Grid(alignment: .leading, horizontalSpacing: DS.Space.l, verticalSpacing: 6) {
+                GridRow { Text("Would remove"); Text("\(DS.size(e.bytes)) · \(e.attachments.formatted()) attachments") }
+                GridRow { Text("Texts"); Text(hasDays ? e.messages.formatted() : "—") }
+                GridRow { Text("Already in Photos"); Text(DS.size(e.bytesInPhotos)) }
             }
+            .font(DS.Font.body).monospacedDigit()
             Label("Set in Messages → Settings → General → Keep messages. It deletes texts too, on all your devices, and can't be undone.",
                   systemImage: "exclamationmark.triangle")
-                .font(.callout).foregroundStyle(.orange)
-        }
-    }
-}
-
-/// How much of Messages is already in the Photos library.
-struct InPhotosTile: View {
-    @Environment(AuditModel.self) private var model
-
-    var body: some View {
-        switch model.matchScan {
-        case .running(_, let fraction) where model.photoMatches.isEmpty:
-            StatTile(label: "Already in Photos", value: "…",
-                     detail: fraction.map { "Checking \(Int(($0 * 100).rounded()))%" } ?? "Checking")
-        case .failed(let e):
-            StatTile(label: "Already in Photos", value: "—", detail: "Couldn't check").help(e)
-        default:
-            StatTile(label: "Already in Photos", value: bytes(model.inPhotosTotal.bytes),
-                     detail: "\(model.inPhotosTotal.count.formatted()) items")
+                .font(DS.Font.body).foregroundStyle(DS.Color.warning)
         }
     }
 }
@@ -145,7 +140,7 @@ struct SuggestionRow: View {
             Image(systemName: icon).foregroundStyle(tint).frame(width: 18)
             Text(title)
             Spacer()
-            Text("\(suggestion.count.formatted()) · \(bytes(suggestion.bytes))")
+            Text("\(suggestion.count.formatted()) · \(DS.size(suggestion.bytes))")
                 .monospacedDigit().foregroundStyle(.secondary)
         }
         .help(help)
@@ -226,27 +221,24 @@ struct ConversationTable: View {
                     Avatar(title: r.title, isGroup: r.chat.isGroup)
                     Text(r.title).lineLimit(1)
                 }
+                .padding(.vertical, 3)
             }
             .width(min: 160, ideal: 240)
-            TableColumn("Size", value: \Row.size) { r in Text(bytes(r.size)).monospacedDigit() }.width(80)
-            TableColumn("Can free", value: \Row.canFree) { r in
-                Text(r.canFree > 0 ? bytes(r.canFree) : "—").monospacedDigit()
+            TableColumn("Size", value: \Row.size) { r in Text(DS.size(r.size)).monospacedDigit() }.width(90)
+            TableColumn("Can Free", value: \Row.canFree) { r in
+                Text(r.canFree > 0 ? DS.size(r.canFree) : "—").monospacedDigit()
                     .foregroundStyle(r.canFree > 0 ? .primary : .tertiary)
             }
-            .width(80)
-            TableColumn("In Photos", value: \Row.inPhotos) { r in
-                Text(r.inPhotos > 0 ? bytes(r.inPhotos) : "—").monospacedDigit()
+            .width(90)
+            TableColumn("Also in Photos", value: \Row.inPhotos) { r in
+                Text(r.inPhotos > 0 ? DS.size(r.inPhotos) : "—").monospacedDigit()
                     .foregroundStyle(r.inPhotos > 0 ? .primary : .tertiary)
             }
-            .width(75)
-            TableColumn("Items", value: \Row.items) { r in Text(r.items.formatted()).monospacedDigit() }.width(60)
-            TableColumn("Videos · Photos · Other") { r in SplitBar(totals: r.chat.totals) }.width(min: 80, ideal: 120)
-            TableColumn("Dates", value: \Row.last) { r in Text(span(r.chat.totals)).foregroundStyle(.secondary) }.width(min: 70, ideal: 85)
-            TableColumn("On Mac", value: \Row.onMac) { r in
-                Text("\(Int((r.onMac * 100).rounded()))%").monospacedDigit()
-            }
-            .width(55)
+            .width(110)
+            TableColumn("Items", value: \Row.items) { r in Text(r.items.formatted()).monospacedDigit() }.width(70)
+            TableColumn("Years", value: \Row.last) { r in Text(span(r.chat.totals)).foregroundStyle(DS.Color.secondaryText) }.width(min: 80, ideal: 95)
         }
+        .font(DS.Font.body)
     }
 
     private func span(_ t: ConversationRecord.Totals) -> String {
@@ -263,37 +255,16 @@ struct Avatar: View {
     var body: some View {
         ZStack {
             Circle().fill(Color.secondary.opacity(0.25))
-            if isGroup { Image(systemName: "person.2.fill").font(.system(size: 9)) }
-            else { Text(initials).font(.system(size: 9, weight: .semibold)) }
+            if isGroup { Image(systemName: "person.2.fill").font(.system(size: 11)) }
+            else { Text(initials).font(.system(size: 11, weight: .semibold)) }
         }
-        .frame(width: 22, height: 22)
+        .frame(width: 28, height: 28)
     }
 
     private var initials: String {
         let words = title.split(separator: " ").filter { $0.first?.isLetter == true }
         if words.isEmpty { return "#" }
         return words.prefix(2).compactMap { $0.first.map(String.init) }.joined().uppercased()
-    }
-}
-
-/// Video / photo / other split of a conversation's bytes.
-struct SplitBar: View {
-    let totals: ConversationRecord.Totals
-
-    var body: some View {
-        let v = Double(totals.bytesByKind[.video] ?? 0)
-        let p = Double(totals.bytesByKind[.image] ?? 0)
-        let all = max(Double(totals.bytes), 1)
-        GeometryReader { geo in
-            HStack(spacing: 0) {
-                Rectangle().fill(.purple).frame(width: geo.size.width * v / all)
-                Rectangle().fill(.blue).frame(width: geo.size.width * p / all)
-                Rectangle().fill(.gray.opacity(0.5))
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 2))
-        }
-        .frame(height: 8)
-        .help("Videos \(bytes(Int64(v))) · Photos \(bytes(Int64(p)))")
     }
 }
 
@@ -314,19 +285,21 @@ struct ConversationDetail: View {
             .prefix(list == .inPhotos ? 500 : 50)
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Text(model.title(for: chat)).font(.title2.bold())
-                Text("\(bytes(chat.totals.bytes)) in \(chat.totals.count.formatted()) attachments")
-                    .foregroundStyle(.secondary)
+                Text(model.title(for: chat)).font(.system(size: 20, weight: .bold))
+                Text("\(DS.size(chat.totals.bytes)) in \(chat.totals.count.formatted()) attachments")
+                    .foregroundStyle(DS.Color.secondaryText)
                 ForEach(kindsSorted, id: \.0) { kind, b in
-                    LabeledContent(kindName(kind), value: bytes(b))
+                    LabeledContent(kindName(kind), value: DS.size(b))
                 }
-                if chat.totals.bytesFromMe > 0 { LabeledContent("Sent by you", value: bytes(chat.totals.bytesFromMe)) }
+                if chat.totals.bytesFromMe > 0 { LabeledContent("Sent by you", value: DS.size(chat.totals.bytesFromMe)) }
+                LabeledContent("On this Mac", value: "\(Int((Double(chat.totals.bytesOnDisk) / Double(max(chat.totals.bytes, 1)) * 100).rounded()))%")
                 if let t = model.triage[chat.rowID], !t.suggestions.isEmpty {
-                    Text("Suggestions").font(.headline).padding(.top, 6)
+                    Text("Suggestions").font(DS.Font.headline).padding(.top, 6)
                     ForEach(t.suggestions, id: \.kind) { SuggestionRow(suggestion: $0, chat: chat) }
                 }
                 Button("Save Attachments…", systemImage: "square.and.arrow.down") { saving = true }
                     .padding(.top, 4)
+                    .help("To delete, open this conversation in Messages → Info → Photos or Files.")
                 Picker("Show", selection: $list) {
                     Text("Largest").tag(ListKind.largest)
                     Text("In Photos").tag(ListKind.inPhotos)
@@ -344,13 +317,13 @@ struct ConversationDetail: View {
                             AttachmentThumb(path: a.isOnDisk ? a.path : nil, kind: a.kind)
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack(spacing: 6) {
-                                    Text(bytes(a.bytes)).monospacedDigit().bold()
+                                    Text(DS.size(a.bytes)).monospacedDigit().bold()
                                     if let match { InPhotosBadge(match: match) }
                                 }
                                 Text([a.date?.formatted(date: .abbreviated, time: .omitted),
                                       chat.isGroup ? model.senderName(a.senderHandle) : (a.isFromMe ? "Sent by you" : nil),
                                       a.isOnDisk ? nil : "not on this Mac"].compactMap { $0 }.joined(separator: " · "))
-                                    .font(.caption).foregroundStyle(.secondary)
+                                    .font(DS.Font.label).foregroundStyle(DS.Color.secondaryText)
                             }
                             Spacer()
                             if match != nil { Image(systemName: "chevron.right").foregroundStyle(.tertiary) }
@@ -359,9 +332,8 @@ struct ConversationDetail: View {
                     }
                     .buttonStyle(.plain)
                 }
-                Text("To delete, open this conversation in Messages → Info → Photos or Files.")
-                    .font(.caption).foregroundStyle(.secondary).padding(.top, 6)
             }
+            .font(DS.Font.body)
             .padding()
         }
         .onChange(of: chat.rowID) { list = .largest }
@@ -380,19 +352,22 @@ struct AttachmentThumb: View {
     let path: String?
     let kind: AttachmentRecord.Kind
     var size: CGFloat = 48
+    /// Wider than tall for video rows; square when nil.
+    var width: CGFloat?
+    var cornerRadius: CGFloat = 4
     @State private var image: CGImage?
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 4).fill(.quaternary)
+            RoundedRectangle(cornerRadius: cornerRadius).fill(.quaternary)
             if let image { Image(decorative: image, scale: 1).resizable().scaledToFill() }
             else { Image(systemName: kind == .video ? "video" : "doc").foregroundStyle(.secondary) }
         }
-        .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: 4))
+        .frame(width: width ?? size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
         .task(id: path) {
             guard let path else { return }
-            let request = QLThumbnailGenerator.Request(fileAt: URL(fileURLWithPath: path), size: CGSize(width: size * 2, height: size * 2),
+            let request = QLThumbnailGenerator.Request(fileAt: URL(fileURLWithPath: path), size: CGSize(width: (width ?? size) * 2, height: size * 2),
                                                        scale: 2, representationTypes: .thumbnail)
             image = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request).cgImage
         }

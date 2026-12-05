@@ -1,12 +1,12 @@
 import AppKit
-import Charts
 import Observation
 import SwiftUI
 import ReclaimCore
 
-/// Clean Up Messages: one screen. Reclaim says what's safe; the user deletes in System
-/// Settings' own Messages list, which this list mirrors (same order, names and sizes).
-/// Reclaim watches Messages and drops rows as they're deleted. It never deletes anything.
+/// Messages in Photos: Reclaim says which Messages attachments are already in Photos; the user
+/// deletes them in System Settings' own Messages list, which the list here mirrors (same order,
+/// names and sizes). Reclaim watches Messages and drops rows as they're deleted. It never
+/// deletes anything (CLAUDE.md → Messages: read-only).
 @MainActor @Observable
 final class MessagesCleanupModel {
     /// Attachments deleted since the last full scan (seen by the live watcher).
@@ -33,245 +33,227 @@ final class MessagesCleanupModel {
     func stop() { task?.cancel(); task = nil; watching = false }
 }
 
+private let storageSettingsURL = URL(string: "x-apple.systempreferences:com.apple.settings.Storage")!
+
 struct MessagesCleanupView: View {
     @Environment(AuditModel.self) private var model
     @Bindable var cleanup: MessagesCleanupModel
-    @State private var showAll = true
-
-    private var inPhotos: Set<Int64> { Set(model.photoMatches.keys) }
-    private var attachments: [AttachmentRecord] { model.messages?.attachments ?? [] }
 
     var body: some View {
         Group {
-            if model.messages == nil {
-                ContentUnavailableView("Messages not read yet", systemImage: "message",
-                                       description: Text("Reclaim needs Full Disk Access to read Messages."))
+            if model.messages == nil && model.fullDiskAccess != .granted {
+                PermissionNeeded(title: "Full Disk Access needed",
+                                 message: "To read a copy of your Messages database, turn on Reclaim in System Settings → Privacy & Security → Full Disk Access. Reclaim never changes Messages.",
+                                 button: "Open Settings") { NSWorkspace.shared.open(FullDiskAccess.settingsURL) }
+            } else if model.messages == nil {
+                LoadingState(text: "Reading Messages…")
             } else if model.matchScan.isRunning && model.photoMatches.isEmpty {
-                ProgressView("Comparing Messages with your Photos library…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                LoadingState(text: "Comparing Messages with your Photos library…")
             } else {
-                content
+                CleanupJob(cleanup: cleanup)
             }
         }
         .onAppear { cleanup.watch(model) }
         .onChange(of: model.messages?.scannedAt) { cleanup.watch(model) }
     }
-
-    private var content: some View {
-        let videos = MessagesCleanupList.safeTotals(attachments: attachments, inPhotos: inPhotos, gone: cleanup.gone, kind: .video)
-        let photos = MessagesCleanupList.safeTotals(attachments: attachments, inPhotos: inPhotos, gone: cleanup.gone, kind: .image)
-        let rows = MessagesCleanupList.rows(attachments: attachments, inPhotos: inPhotos, gone: cleanup.gone)
-        let shown = showAll ? rows : rows.filter { $0.status == .safe }
-        return VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 18) {
-                HStack(alignment: .firstTextBaseline, spacing: 14) {
-                    Text(bytes(videos.bytes))
-                        .font(.system(size: 44, weight: .bold, design: .rounded)).monospacedDigit()
-                        .contentTransition(.numericText()).animation(.smooth, value: videos.bytes)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("of videos in Messages are already in your Photos library").font(.title3)
-                        Text("\(videos.count.formatted()) videos · your texts stay").foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    FreedBadge(gone: cleanup.gone)
-                }
-                HStack(alignment: .top, spacing: 12) {
-                    StepCard(number: 1, title: "Open the Messages list", detail: "In System Settings, click ⓘ next to Messages.") {
-                        Button("Open Storage Settings") {
-                            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.settings.Storage")!)
-                        }
-                        .buttonStyle(.borderedProminent)
-                    }
-                    StepCard(number: 2, title: "Delete the rows marked Safe",
-                             detail: "Same order as below. ⌘-click to select several, then Delete…. This deletes them from iCloud and all your devices, for good.") {
-                        EmptyView()
-                    }
-                    ICloudTrackingCard()
-                }
-            }
-            .padding(24)
-            Divider()
-            HStack {
-                Text("Largest in Messages").font(.headline)
-                Text("\(rows.filter { $0.status == .safe }.count) of \(rows.count) safe").foregroundStyle(.secondary).monospacedDigit()
-                Spacer()
-                Picker("Show", selection: $showAll) {
-                    Text("All").tag(true)
-                    Text("Safe only").tag(false)
-                }
-                .pickerStyle(.segmented).labelsHidden().frame(width: 180)
-            }
-            .padding(.horizontal, 24).padding(.vertical, 10)
-            Table(shown) {
-                TableColumn("") { r in StatusPill(status: r.status) }.width(64)
-                TableColumn("Name") { r in
-                    HStack(spacing: 8) {
-                        AttachmentThumb(path: r.attachment.path, kind: r.attachment.kind, size: 22)
-                        Text(r.name).lineLimit(1).foregroundStyle(r.status == .safe ? .primary : .secondary)
-                    }
-                }
-                TableColumn("Size") { r in Text(r.size).monospacedDigit() }.width(80)
-            }
-            .frame(minHeight: 160, maxHeight: .infinity)
-            .animation(.default, value: shown.map(\.id))
-            if photos.count > 0 {
-                Divider()
-                PhotosHint(count: photos.count, bytes: photos.bytes)
-                    .padding(.horizontal, 24).padding(.vertical, 12)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-    }
-
 }
 
-private struct StepCard<Accessory: View>: View {
-    let number: Int
-    let title: String
-    let detail: String
-    @ViewBuilder var accessory: Accessory
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Text("\(number)").font(.callout.bold()).frame(width: 22, height: 22)
-                    .background(Circle().fill(Color.accentColor.opacity(0.2)))
-                Text(title).font(.headline)
-            }
-            Text(detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            accessory
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, minHeight: 112, maxHeight: 112, alignment: .topLeading)
-        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 10))
-    }
-}
-
-private struct StatusPill: View {
-    let status: MessagesCleanupList.Status
-
-    var body: some View {
-        let (text, color): (String, Color) = switch status {
-        case .safe: ("Safe", .green)
-        case .keep: ("Keep", .secondary)
-        case .unsure: ("Keep", .orange)
-        }
-        Text(text)
-            .font(.caption.bold())
-            .padding(.horizontal, 8).padding(.vertical, 2)
-            .background(color.opacity(0.18), in: Capsule())
-            .foregroundStyle(color)
-            .help(help)
-    }
-
-    private var help: String {
-        switch status {
-        case .safe: "Already in your Photos library"
-        case .keep: "Only in Messages"
-        case .unsure: "Another item has the same name and size, and only one is in Photos"
-        }
-    }
-}
-
-/// Step 3: Apple's figure over time — the only reliable measure of iCloud space freed.
-private struct ICloudTrackingCard: View {
+/// The screen itself, on the shared job layout (docs/UI-OVERHAUL.md §5).
+private struct CleanupJob: View {
     @Environment(AuditModel.self) private var model
-    @State private var entry: Double?
+    @Environment(AppNavigation.self) private var nav
+    let cleanup: MessagesCleanupModel
+    @State private var onlyInPhotos = false
+    @State private var openedSettings = false
+    @State private var showHow = false
+    @State private var comparing: (AttachmentRecord, PhotosMatcher.Match)?
+
+    private var inPhotos: Set<Int64> { Set(model.photoMatches.keys) }
+    private var attachments: [AttachmentRecord] { model.messages?.attachments ?? [] }
 
     var body: some View {
-        let r = model.icloudReadings
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Text("3").font(.callout.bold()).frame(width: 22, height: 22)
-                    .background(Circle().fill(Color.accentColor.opacity(0.2)))
-                Text("Check iCloud").font(.headline)
-                Spacer()
-                if let drop = r.dropBytes {
-                    Text(drop >= 0 ? "−\(bytes(drop))" : "+\(bytes(-drop))").font(.headline).monospacedDigit()
-                        .foregroundStyle(drop > 0 ? .green : .secondary)
-                }
+        let videos = MessagesCleanupList.safeTotals(attachments: attachments, inPhotos: inPhotos, gone: cleanup.gone, kind: .video)
+        let rows = MessagesCleanupList.rows(attachments: attachments, inPhotos: inPhotos, gone: cleanup.gone)
+        let safeCount = rows.filter { $0.status == .safe }.count
+        JobScreen(title: "Messages in Photos", heroValue: DS.size(videos.bytes),
+                  heroLabel: "in \(videos.count.formatted()) videos you also have in Photos") {
+            DeletedCounter(gone: cleanup.gone)
+        } content: {
+            VStack(alignment: .leading, spacing: 36) {
+                steps
+                list(rows, safeCount: safeCount)
+                PhotosPass()
             }
-            if r.readings.count > 1 {
-                Chart(r.readings) { p in
-                    LineMark(x: .value("Date", p.date), y: .value("GB", p.gb))
-                    PointMark(x: .value("Date", p.date), y: .value("GB", p.gb))
-                }
-                .chartYScale(domain: .automatic(includesZero: false))
-                .chartXAxis(.hidden)
-                .frame(height: 34)
-            } else {
-                Text("Every few days, enter Messages from System Settings → Apple Account → iCloud.")
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-            HStack(spacing: 6) {
-                TextField("GB", value: $entry, format: .number)
-                    .textFieldStyle(.roundedBorder).frame(width: 70)
-                    .onSubmit(add)
-                Text("GB").foregroundStyle(.secondary)
-                Button("Add", action: add).disabled(entry == nil)
-                Spacer()
-                if let last = r.latest {
-                    Text("\(last.gb.formatted()) GB · \(last.date.formatted(date: .abbreviated, time: .omitted))")
-                        .font(.caption).foregroundStyle(.secondary).monospacedDigit()
-                }
-            }
+        } actions: {
+            Text("\(safeCount) of \(rows.count) marked In Photos").foregroundStyle(DS.Color.secondaryText)
+            Spacer()
+            Button("Open Storage Settings") { openSettings() }.primaryAction()
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, minHeight: 112, maxHeight: 112, alignment: .topLeading)
-        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 10))
-        .help("iCloud can take days to weeks to show deletions.")
+        .sheet(isPresented: Binding(get: { comparing != nil }, set: { if !$0 { comparing = nil } })) {
+            if let (a, m) = comparing { MatchCompareSheet(attachment: a, match: m) }
+        }
     }
 
-    private func add() {
-        guard let gb = entry, gb > 0 else { return }
-        model.addICloudReading(gb)
-        entry = nil
+    private var steps: some View {
+        GroupedRows {
+            StepRow(number: 1, title: "Open the Messages list in Storage settings", isDone: openedSettings, isCurrent: !openedSettings) {
+                Button("Open Settings") { openSettings() }.secondaryAction()
+            }
+            GroupDivider()
+            StepRow(number: 2, title: "Delete the videos marked In Photos", isCurrent: openedSettings) {
+                Button("Show Me") { showHow = true }.secondaryAction()
+                    .popover(isPresented: $showHow, arrowEdge: .leading) { HowToDelete() }
+            }
+            GroupDivider()
+            StepRow(number: 3, title: "Check iCloud again in a few days") {
+                if let drop = model.icloudReadings.dropBytes, drop > 0 {
+                    Text("−\(DS.size(drop))").font(DS.Font.bodyStrong).foregroundStyle(DS.Color.freed).monospacedDigit()
+                }
+                Button("Add Reading…") { nav.showsICloudSheet = true }.secondaryAction()
+            }
+        }
+    }
+
+    private func list(_ rows: [MessagesCleanupList.Row], safeCount: Int) -> some View {
+        let shown = onlyInPhotos ? rows.filter { $0.status == .safe } : rows
+        let chats = Dictionary((model.messages?.conversations ?? []).map { ($0.rowID, $0) }, uniquingKeysWith: { a, _ in a })
+        return VStack(alignment: .leading, spacing: DS.Space.m) {
+            SectionHeader(title: "Largest in Messages") {
+                Picker("Show", selection: $onlyInPhotos) {
+                    Text("All").tag(false)
+                    Text("In Photos").tag(true)
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+            }
+            GroupedRows {
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(shown.enumerated()), id: \.element.id) { i, row in
+                        if i > 0 { GroupDivider(inset: 96) }
+                        AttachmentRow(row: row, conversation: row.attachment.chatRowID.flatMap { chats[$0] }.map(model.title(for:))) {
+                            if let m = model.photoMatches[row.attachment.rowID] { comparing = (row.attachment, m) }
+                        }
+                    }
+                }
+            }
+            .animation(.snappy, value: shown.map(\.id))
+        }
+    }
+
+    private func openSettings() {
+        NSWorkspace.shared.open(storageSettingsURL)
+        openedSettings = true
+    }
+}
+
+/// One row as System Settings lists it (its name and size), with who sent it and whether it's in Photos.
+private struct AttachmentRow: View {
+    let row: MessagesCleanupList.Row
+    let conversation: String?
+    let compare: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: compare) {
+            HStack(spacing: 14) {
+                AttachmentThumb(path: row.attachment.path, kind: row.attachment.kind, size: 44, width: 64, cornerRadius: 8)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(row.name).font(.system(size: 15, weight: .medium)).lineLimit(1)
+                        .foregroundStyle(row.status == .safe ? Color.primary : DS.Color.secondaryText)
+                    Text(detail).font(.system(size: 14)).foregroundStyle(DS.Color.secondaryText).lineLimit(1)
+                }
+                Spacer(minLength: DS.Space.l)
+                Text(row.size).font(DS.Font.body).monospacedDigit()
+                tag.frame(minWidth: 96, alignment: .trailing)
+            }
+            .padding(.horizontal, DS.Space.l).padding(.vertical, 10)
+            .contentShape(Rectangle())
+            .background(hovering && row.status == .safe ? DS.Color.hover : .clear)
+        }
+        .buttonStyle(.plain)
+        .disabled(row.status != .safe)
+        .onHover { hovering = $0 }
+        .help(row.status == .safe ? "Compare with the copy in Photos" : "")
+    }
+
+    private var detail: String {
+        [conversation, row.attachment.date?.formatted(date: .abbreviated, time: .omitted)].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    @ViewBuilder private var tag: some View {
+        switch row.status {
+        case .safe: StatusTag(text: "In Photos", kind: .info)
+        case .keep: StatusTag(text: "Keep").help("Only in Messages")
+        case .unsure: StatusTag(text: "Keep", kind: .pending)
+            .help("Another item has the same name and size, and only one is in Photos")
+        }
+    }
+}
+
+/// Step 2's "Show Me": where the list is and what deleting there does.
+private struct HowToDelete: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("In Storage settings").font(DS.Font.headline)
+            Label("Click ⓘ next to Messages.", systemImage: "1.circle")
+            Label("⌘-click the rows marked In Photos here. Same order, names and sizes.", systemImage: "2.circle")
+            Label("Click Delete.", systemImage: "3.circle")
+            Text("This deletes them from iCloud and all your devices, for good. Your texts stay.")
+                .foregroundStyle(DS.Color.warning).padding(.top, 4)
+        }
+        .font(DS.Font.body)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(18)
+        .frame(width: 380, alignment: .leading)
     }
 }
 
 /// Bytes deleted from Messages since the starting point, live (this Mac's view).
-private struct FreedBadge: View {
+private struct DeletedCounter: View {
     @Environment(AuditModel.self) private var model
     let gone: Set<String>
 
     var body: some View {
-        let goneBytes = (model.messages?.attachments ?? []).filter { gone.contains($0.guid) }.reduce(Int64(0)) { $0 + $1.bytes }
-        let now = (model.messagesBreakdown?.total.bytes ?? 0) - goneBytes
-        let freed = max(0, (model.savingsBaseline?.measuredBytes ?? now) - now)
+        let freed = model.messagesDeletedBytes(gone: gone)
         VStack(alignment: .trailing, spacing: 2) {
-            Text(bytes(freed)).font(.title2.bold()).monospacedDigit()
+            Text(DS.size(freed)).font(.system(size: 28, weight: .bold)).monospacedDigit()
+                .foregroundStyle(freed > 0 ? DS.Color.freed : Color.primary)
                 .contentTransition(.numericText()).animation(.smooth, value: freed)
             Text("deleted since \(model.savingsBaseline?.takenAt.formatted(date: .abbreviated, time: .omitted) ?? "today")")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.system(size: 14)).foregroundStyle(DS.Color.secondaryText)
         }
+        .fixedSize()
         .contextMenu { Button("Start Counting From Now") { model.setBaselineNow() } }
     }
 }
 
-/// Photos are many small items, spread over conversations: a second, optional pass.
-private struct PhotosHint: View {
+/// Photos are many small items spread over conversations: a second, optional pass.
+private struct PhotosPass: View {
     @Environment(AuditModel.self) private var model
-    let count: Int
-    let bytes: Int64
     @State private var open = false
 
     var body: some View {
-        DisclosureGroup(isExpanded: $open) {
-            let top = topConversations()
-            VStack(alignment: .leading, spacing: 6) {
-                Text("In Messages, open a conversation's details, then Photos. Select the ones you have in Photos and delete them.")
-                    .font(.callout).foregroundStyle(.secondary)
-                ForEach(top, id: \.0.rowID) { chat, b, n in
-                    HStack {
-                        Text(model.title(for: chat)).lineLimit(1)
-                        Spacer()
-                        Text("\(n.formatted()) · \(ReclaimCoreBytes(b))").monospacedDigit().foregroundStyle(.secondary)
+        let photos = MessagesCleanupList.safeTotals(attachments: model.messages?.attachments ?? [], inPhotos: Set(model.photoMatches.keys),
+                                                    kind: .image)
+        if photos.count > 0 {
+            DisclosureGroup(isExpanded: $open) {
+                GroupedRows {
+                    ForEach(Array(topConversations().enumerated()), id: \.element.0.rowID) { i, item in
+                        if i > 0 { GroupDivider() }
+                        HStack {
+                            Text(model.title(for: item.0)).lineLimit(1)
+                            Spacer()
+                            Text("\(item.2.formatted()) · \(DS.size(item.1))").monospacedDigit().foregroundStyle(DS.Color.secondaryText)
+                        }
+                        .font(DS.Font.body)
+                        .padding(.horizontal, DS.Space.l).padding(.vertical, 10)
                     }
                 }
+                .padding(.top, DS.Space.m)
+                .help("In Messages, open a conversation's details, then Photos, and delete the ones you have in Photos.")
+            } label: {
+                Text("Also \(DS.size(photos.bytes)) in \(photos.count.formatted()) photos that are already in Photos")
+                    .font(DS.Font.headline)
             }
-            .padding(.top, 6)
-        } label: {
-            Text("Also \(ReclaimCoreBytes(bytes)) in \(count.formatted()) photos that are already in Photos")
         }
     }
 
@@ -280,9 +262,7 @@ private struct PhotosHint: View {
         for a in model.messages?.attachments ?? [] where a.kind == .image && model.photoMatches[a.rowID] != nil {
             if let c = a.chatRowID { by[c, default: (0, 0)].0 += a.bytes; by[c, default: (0, 0)].1 += 1 }
         }
-        let chats = Dictionary(uniqueKeysWithValues: (model.messages?.conversations ?? []).map { ($0.rowID, $0) })
+        let chats = Dictionary((model.messages?.conversations ?? []).map { ($0.rowID, $0) }, uniquingKeysWith: { a, _ in a })
         return by.compactMap { k, v in chats[k].map { ($0, v.0, v.1) } }.sorted { $0.1 > $1.1 }.prefix(8).map { $0 }
     }
 }
-
-private func ReclaimCoreBytes(_ b: Int64) -> String { bytes(b) }

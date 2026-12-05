@@ -37,7 +37,10 @@ final class VideosModel {
     private(set) var candidates: [VideoCandidate] = []
     private(set) var loadError: String?
     private(set) var isLoading = false
-    var defaultPreset: ReencodeProfile.Preset = .balanced
+    /// Batch quality; remembered between launches and set in Settings too.
+    var defaultPreset: ReencodeProfile.Preset = ReencodeProfile.Preset(rawValue: UserDefaults.standard.string(forKey: "defaultPreset") ?? "") ?? .balanced {
+        didSet { UserDefaults.standard.set(defaultPreset.rawValue, forKey: "defaultPreset") }
+    }
     var overrides: [String: ReencodeProfile.Preset] = [:]
     var checked: Set<String> = []
     private(set) var status: [String: Status] = [:]
@@ -60,6 +63,8 @@ final class VideosModel {
         var failed: [Line] = []
     }
     var summary: Summary?
+    /// Finished replacements by day, for History.
+    private(set) var history: [ReplaceHistory.Day] = []
     private var summarize: (Summary.Kind, Set<String>)?
 
     private var runTask: Task<Void, Never>?
@@ -108,7 +113,8 @@ final class VideosModel {
 
     private func sorted(_ list: [VideoCandidate]) -> [VideoCandidate] {
         switch sortOrder {
-        case .saving: list.sorted { ($0.bytes - (after($0) ?? $0.bytes)) > ($1.bytes - (after($1) ?? $1.bytes)) }
+        // By the estimate, not the measured size, so tiles don't jump around while videos are worked on.
+        case .saving: list.sorted { ($0.bytes - (estimate($0) ?? $0.bytes), $1.id) > ($1.bytes - (estimate($1) ?? $1.bytes), $0.id) }
         case .size: list.sorted { $0.bytes > $1.bytes }
         case .newest: list.sorted { ($0.creationDate ?? .distantPast) > ($1.creationDate ?? .distantPast) }
         case .oldest: list.sorted { ($0.creationDate ?? .distantPast) < ($1.creationDate ?? .distantPast) }
@@ -187,6 +193,7 @@ final class VideosModel {
 
     private func apply(_ result: Result<[VideoCandidate], Error>, _ items: [ReplaceJournal.Item]) {
         isLoading = false
+        history = ReplaceHistory.days(items)
         switch result {
         case .success(let c): candidates = c; loadError = nil
         case .failure(let e): loadError = "\(e)"; return
@@ -228,7 +235,7 @@ final class VideosModel {
         }
         if !didAutoCheck {
             didAutoCheck = true
-            checked = Set(allEligible.filter { status(of: $0.id).isIdle }.map(\.id))
+            checked = ReencodeCandidates.preselected(allEligible.filter { status(of: $0.id).isIdle })
         }
     }
 
