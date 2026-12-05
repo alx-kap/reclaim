@@ -118,6 +118,11 @@ JOIN chat c ON c.ROWID = cmj.chat_id;
 - Faces: `VNDetectFaceCaptureQualityRequest` (quality 0…1), `VNDetectFaceLandmarksRequest` (eye openness via eye-contour aspect ratio).
 - Sharpness: variance of Laplacian (vImage/Accelerate or Core Image) on face crops / saliency region.
 - Messages ↔ Photos matching: pre-filter candidates by date window and aspect ratio before comparing prints; byte hashes rarely match because Messages re-encodes.
+- **M4 survey (2026-12-04, `--spike --best-shot-survey`, read-only):** 26 s for the whole library (10,277 photos in runs, 256 px renders, 8 at a time).
+  - Bursts are negligible here (8 frames). The lever is *runs*: photos ≤ 10 s apart with the same shape (screenshots out): 2,778 runs, 10,277 photos, 35.3 GB if all but one were removed.
+  - Split runs by Vision feature-print distance between neighbours (median 0.31, p90 0.67). Contact sheets: ≤ 0.3 is the same pose; 0.37 is the same moment reframed; 0.6+ is a different subject. **0.4–0.5 is the working range.** Keep-one ceiling: T 0.4 → 25.4 GB (19.2 GB not protected), T 0.5 → 29.6 GB (22.7 GB). Bytes include Live Photo videos. Real savings will be lower (people keep more than one).
+  - Pixel correlation (32 px) is no use for splitting runs (neighbours spread 0.19–0.98); it stays the "same picture" test.
+  - **Duplicate videos:** byte-identical originals 0.16 GB. Same length (0.1 s) + shape groups many unrelated clips (1,489 videos); the poster-frame signature is cleanly bimodal (36 pairs ≥ 0.99, then nothing until 0.95, 1 pair in 0.90–0.95), giving 13 groups / 34 videos / 0.57 GB. Real duplicates include re-saved copies with a different date (a 2018 clip saved again in 2020, 17.1 vs 18.2 MB). **A matching poster frame is not proof:** 5 ride clips of 12.0 s from one day share their first frame, so the decision also needs a mid-video frame (from a streamed preview; originals are 93% iCloud-only).
 
 ## Index store
 `IndexStore` (SQLite, `~/Library/Application Support/Reclaim/index.sqlite`) is a cache: `PRAGMA user_version` holds the schema version, and on a mismatch every table is dropped and the next scan refills it. `AuditIndexer` drives it:

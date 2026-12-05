@@ -36,8 +36,9 @@ _Created 2026-12-03 from the planning conversation and competitor research (`doc
   - [x] Research (2026-12-04, author unhappy with the flow): `docs/research/messages-photos.md`. Messages and Photos are separate iCloud stores; 62.8 GB is stored twice (47.3 GB of it in 1,118 videos); "Shared with You" items are a separate local library (124 GB here), never counted as "in Photos". Best deletion path: System Settings → Storage → Messages (all conversations, rows with name/size/date) with Reclaim selecting rows and the user pressing Delete. Three checks before building (see the doc)
   - [x] Wording and tracking (2026-12-04): research found deletions from System Settings' Messages list are real, everywhere, permanent deletions (Michael Tsai 2024; this Mac queues them in `sync_deleted_attachments`) that skip Recently Deleted, while devices and Apple's iCloud figure can lag for weeks (Apple: removed from iCloud after 40 days). Step 2 now says it deletes everywhere, for good; step 3 "Empty Recently Deleted" replaced by "Check iCloud": the author enters Apple's Messages figure every few days (`ICloudReadings`, messages-icloud.json, chart, drop since first reading). Counter reads "deleted". First reading 217 GB on 2026-12-04 after deleting 47 videos (18.37 GB)
   - [ ] **To close M2:** confirm the System Settings deletion route really frees iCloud space: Apple's Messages figure (217 GB on 2026-12-04, right after deleting 47 videos / 18.37 GB) should drop over the coming days to ~6 weeks. The author enters readings in Clean Up Messages → Check iCloud. If it hasn't moved after ~6 weeks, switch the screen to deleting inside Messages (conversation → details → Photos). Task 3 (not-downloaded attachments) only partly covered: rows say "not on this Mac"; Already in Photos checks local files only
-- [ ] M4 — Best shot: bursts & similar photos
-- [ ] **Duplicates (author request 2026-12-04):** find exact and near-duplicate photos/videos to save space. Not scheduled yet; overlaps M4 (similar photos), M2 ("already in Photos" for Messages) and Photos' own Duplicates album (macOS 13+), so first decide what Reclaim adds over it (e.g. near-duplicates, re-saved/edited copies, videos, iCloud savings shown per group, explained picks).
+- [ ] **M4 — Best shot: similar photos and duplicate videos** (started 2026-12-04, branch `m4-best-shot`)
+  - [x] Survey spike (2026-12-04): ~25 GB in similar-photo runs (keep one), ~0.6 GB duplicate videos; thresholds and findings in ARCHITECTURE.md → Similarity
+- [ ] **Duplicates (author request 2026-12-04, duplicate videos folded into M4 2026-12-04):** find exact and near-duplicate photos/videos to save space. Not scheduled yet; overlaps M4 (similar photos), M2 ("already in Photos" for Messages) and Photos' own Duplicates album (macOS 13+), so first decide what Reclaim adds over it (e.g. near-duplicates, re-saved/edited copies, videos, iCloud savings shown per group, explained picks).
 - [ ] M5 — Clutter categories & quick triage
 - [ ] M6 — Photo conversions (Live → still, RAW → HEIC, JPEG → HEIC)
 - [ ] M7 — Archive to external drive
@@ -158,25 +159,24 @@ Apple shows iCloud usage per app but gives almost no tools to reduce it, which n
 
 ---
 
-### M4 — Best shot: bursts & similar photos
-**Goal:** collapse "took 12 shots to get one" sequences to the best one or two, with reasons shown.
-1. **Grouping**
-   - Native bursts: `burstIdentifier`; non-picked frames (`burstSelectionTypes` lacks `.userPick`) are low-risk candidates.
-   - Similar sequences: sort by creationDate; chain photos ≤ 10 s apart (setting) into candidate runs; split runs by Vision feature-print distance (sensitivity slider: near-identical ↔ same scene). Also keep groups to one camera/source.
-   - Exclude screenshots, and photos already in different user albums from each other (likely intentional).
-2. **Scoring** (each 0–1, weighted; weights in one place and tunable):
-   - Sharpness: variance of Laplacian on the face region(s), else on the saliency region (`VNGenerateAttentionBasedSaliencyImageRequest`), else whole image.
-   - Faces: `VNDetectFaceCaptureQualityRequest` per face (mean, min); eyes open from `VNDetectFaceLandmarksRequest` (eye aspect ratio); penalize faces cut by the frame edge.
-   - Aesthetics: `CalculateImageAestheticsScoresRequest.overallScore` (macOS 15+; test on device, not simulator).
-   - Exposure: highlight/shadow clipping from the histogram.
-   - Library priors (strong): favorited, edited, in a user album, has caption/title, shared — these essentially force "keep".
-   - Tiebreakers: higher resolution, HDR, later in sequence.
-3. **Reasons:** each pick shows chips: "Sharpest", "All eyes open", "Best faces", "Favorited", "Edited".
-4. **Review UI:** one group per screen, keeper(s) highlighted, filmstrip; keys: ←/→ next/prev group, space toggle keep, 1–9 keep top N, ⏎ accept group, z zoom; **side-by-side compare zoomed onto matched faces in sync**; per-group and running "space you'll get back".
-5. **Learning:** record overrides; if the user consistently disagrees on a signal, adjust weights locally.
-6. **Actions:** default = add rejects to a "Reclaim — Rejects" album (nothing deleted); "Delete rejects" = batch delete with confirmation. Merge into the keeper before deleting: favorite flag, user-album memberships (title/caption via Photos AppleScript only if reliable — see ARCHITECTURE.md).
+### M4 — Best shot: similar photos and duplicate videos
+**Goal:** collapse "took 12 shots to get one" runs to the best one or two, with reasons shown, and find videos stored more than once. One job screen ("Similar Photos", under Free Up Space), same pattern as Make Videos Smaller.
 
-**Done when:** on a sample of 50 real groups, the author agrees with the top pick ≥ 80% of the time, and every pick shows its reasons.
+**Survey (2026-12-04, ARCHITECTURE.md → Similarity):** bursts are negligible here (8 frames); runs of similar photos hold **~25 GB** if one per group were kept (19 GB not favorite/edited/in an album); duplicate videos **~0.6 GB** (13 groups). Videos are a small lever on this library but cheap to add, and likely bigger for others (re-saved and re-downloaded clips).
+
+1. **Grouping** (`ReclaimCore/Similarity/`, pure where possible, unit-tested)
+   - Runs: photos ≤ 10 s apart, same shape, same source; screenshots out. Native bursts join their run.
+   - Split a run where the neighbour feature-print distance is > T (default 0.45; the survey's working range is 0.4–0.5). Prints cached in the index (with Vision revision), computed from 256 px renders, refreshed incrementally with the Photos change token.
+   - Exclude groups whose members sit in different user albums from each other (likely intentional).
+   - Duplicate videos: same length (0.1 s) and shape → poster-frame `PixelSignature` (≥ 0.98, dHash ≤ 8) **and** a mid-video frame from a streamed preview, both matching. Also byte-identical originals. The kept copy defaults to the largest/oldest original.
+2. **Scoring** (each 0–1, weighted; weights in one place): sharpness (Laplacian variance on face, else saliency region), face capture quality and eyes open, aesthetics (`CalculateImageAestheticsScoresRequest`), exposure clipping. Library priors force "keep": favorite, edited, in a user album, user burst pick. Tie-breakers: resolution, HDR, later in the run.
+3. **Reasons:** chips per pick ("Sharpest", "Eyes open", "Best faces", "Favorite", "Edited").
+4. **Screen:** hero = space from the groups' extra photos. A list of groups (thumbnail strip, "keep 1 of 5 · saves 24 MB"); opening a group shows the photos large, the keeper(s) marked, click to toggle keep. Keyboard: ←/→ group, space toggle, ⏎ accept, z zoom. Side-by-side zoom on faces. Favorites/edited/album items never pre-marked for removal (CLAUDE.md). Duplicate videos as a second section on the same screen.
+5. **Remove:** the extra photos go to Recently Deleted after our confirmation and Apple's dialog, journaled first, same flow as videos ("Remove N Photos…"). Before deleting, the keeper takes over the favorite flag and album memberships of the removed ones. Restricted by `TestSetGuard` to test copies / the trial album like M3.
+6. **Test set:** import copies of ~10 real runs and 3 duplicate-video groups into "Reclaim Test" (capture dates kept so they form runs), then the full review → remove flow on them.
+7. **Learning (later):** record overrides; adjust weights if the author consistently disagrees with a signal.
+
+**Done when:** on 50 real groups the author agrees with the top pick ≥ 80% of the time, every pick shows its reasons, and the remove flow has run on test copies with the keeper's favorite/album flags carried over.
 
 ---
 
