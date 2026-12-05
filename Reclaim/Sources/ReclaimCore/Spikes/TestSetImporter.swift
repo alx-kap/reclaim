@@ -110,12 +110,41 @@ public enum TestSetImporter {
         }
     }
 
-    /// Deletes every registered test item (system confirmation; to Recently Deleted), then the
-    /// test albums if they are empty, then clears the registry.
+    /// Registry entries that are test material: copies Reclaim imported, and Reclaim's
+    /// replacements *of those copies*. A replacement of anything else (the author's real trial
+    /// videos in "Reclaim Trial") is the person's real video now and is never test material,
+    /// even though it is registered so the guard lets Reclaim undo it.
+    public static func testMaterial(_ entries: [TestSetRegistry.Entry]) -> [TestSetRegistry.Entry] {
+        let copies = entries.filter { !$0.note.hasPrefix("replacement") }
+        var material = Set(copies.map(\.localIdentifier))
+        // Replacements can chain (a replacement of a replacement): repeat until nothing is added.
+        var changed = true
+        while changed {
+            changed = false
+            for e in entries where e.note.hasPrefix("replacement") && !material.contains(e.localIdentifier) {
+                if let source = replacedID(e), material.contains(source) { material.insert(e.localIdentifier); changed = true }
+            }
+        }
+        return entries.filter { material.contains($0.localIdentifier) }
+    }
+
+    /// The item a "replacement of <id>" entry replaced.
+    static func replacedID(_ e: TestSetRegistry.Entry) -> String? {
+        if let s = e.sourceIdentifier, !s.isEmpty { return s }
+        guard e.note.hasPrefix("replacement of ") else { return nil }
+        return e.note.dropFirst("replacement of ".count).split(separator: " ").first.map(String.init)
+    }
+
+    /// Deletes the registered test material (`testMaterial`: imported copies and replacements of
+    /// them; never replacements of the author's real videos), with the system confirmation, to
+    /// Recently Deleted; then the test albums if they are empty; then forgets what was deleted.
     public static func removeSet(into r: SpikeReport, registry: TestSetRegistry = .init()) async {
         r.section("Remove test set")
         do {
-            let ids = try registry.load().map(\.localIdentifier)
+            let all = try registry.load()
+            let material = testMaterial(all)
+            r.add("Registry: \(all.count) entries; test material \(material.count); kept (replacements of real videos) \(all.count - material.count)")
+            let ids = material.map(\.localIdentifier)
             let assets = PHAsset.fetchAssets(withLocalIdentifiers: ids, options: nil)
             var present: [String] = []
             assets.enumerateObjects { a, _, _ in present.append(a.localIdentifier) }
