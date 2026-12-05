@@ -88,6 +88,13 @@ struct SpikeView: View {
             save(r)
             return
         }
+        if args.contains("--similar-check") {
+            _ = await PhotoScanner.requestAccess()
+            await SimilarityCheck.run(into: r) { text in Task { @MainActor in status = text } }
+            report = r.text
+            save(r)
+            return
+        }
         if args.contains("--best-shot-survey") {
             _ = await PhotoScanner.requestAccess()
             let count = args.firstIndex(of: "--count").flatMap { i in i + 1 < args.count ? Int(args[i + 1]) : nil }
