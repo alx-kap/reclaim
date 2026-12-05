@@ -11,6 +11,7 @@ struct SimilarPhotosView: View {
     @State private var focused: String?
     @State private var preview: PreviewTarget?
     @State private var confirmingAll = false
+    @State private var confirmingRemove = false
 
     struct PreviewTarget: Identifiable {
         let groupID: String
@@ -26,7 +27,8 @@ struct SimilarPhotosView: View {
                 screen
             }
         }
-        .onAppear { model.load(from: audit.photos) }
+        .onAppear { model.load(from: audit.photos); model.refreshAllowed() }
+        .onChange(of: model.doneCount) { model.refreshAllowed() }
         .onChange(of: audit.photos?.scannedAt) { model.load(from: audit.photos) }
     }
 
@@ -55,6 +57,8 @@ struct SimilarPhotosView: View {
         let lists = lists
         let order = lists.videos + lists.photos
         return JobScreen(title: "Similar Photos", heroValue: DS.size(model.possibleBytes), heroLabel: "you can free up") {
+            StatusTag(text: "Test albums only", kind: .pending).fixedSize()
+                .help("For now Reclaim only removes test copies in “\(TestSetGuard.albumTitle)”. You can review everything.")
             Picker("Show", selection: $showsDone.animation(.snappy)) {
                 Text("To Review (\(model.toReviewCount.formatted()))").tag(false)
                 Text("Done (\(model.doneCount.formatted()))").tag(true)
@@ -92,6 +96,13 @@ struct SimilarPhotosView: View {
                 ShotPreview(model: model, group: g, current: target.assetID)
             }
         }
+        .confirmationDialog("Remove \(model.removableIDs.count.formatted()) \(model.removableIDs.count == 1 ? "item" : "items")?", isPresented: $confirmingRemove) {
+            Button("Remove", role: .destructive) {
+                Task { if await model.removeConfirmed() { audit.rescanPhotos() } }
+            }
+        } message: {
+            Text("They go to Recently Deleted in Photos for 30 days. Photos will ask you to confirm.")
+        }
         .confirmationDialog("Confirm \(model.toReviewCount.formatted()) groups?", isPresented: $confirmingAll) {
             Button("Confirm All") { withAnimation(.snappy) { model.confirmAll() } }
         } message: {
@@ -116,10 +127,43 @@ struct SimilarPhotosView: View {
     }
 
     @ViewBuilder private var actionBar: some View {
+        switch model.removeState {
+        case .removing:
+            ProgressView().controlSize(.small)
+            Text("Removing · confirm in Photos’ dialog").font(DS.Font.bodyStrong)
+            Spacer()
+        case .finished(let r):
+            if r.removed.isEmpty {
+                Label(r.notRemoved == nil ? "Nothing removed" : "Nothing removed: Photos didn’t confirm", systemImage: "info.circle")
+                    .foregroundStyle(DS.Color.secondaryText)
+                    .help(r.notRemoved ?? "")
+            } else {
+                Label("\(r.removed.count.formatted()) removed · \(DS.size(r.freedBytes)) freed", systemImage: "checkmark.circle.fill")
+                    .font(DS.Font.bodyStrong).foregroundStyle(DS.Color.freed)
+            }
+            if !r.skipped.isEmpty {
+                Text("\(r.skipped.count) \(r.skipped.count == 1 ? "group" : "groups") left as they were")
+                    .foregroundStyle(DS.Color.warning)
+                    .help(r.skipped.values.sorted().joined(separator: "\n"))
+            }
+            Spacer()
+            Button("OK") { withAnimation(.snappy) { model.dismissRemoveResult() } }.secondaryAction()
+        case .failed(let message):
+            Label("Nothing removed", systemImage: "exclamationmark.triangle").foregroundStyle(DS.Color.warning).help(message)
+            Text(message).foregroundStyle(DS.Color.secondaryText).lineLimit(1).truncationMode(.tail)
+            Spacer()
+            Button("OK") { withAnimation(.snappy) { model.dismissRemoveResult() } }.secondaryAction()
+        case .idle:
+            reviewBar
+        }
+    }
+
+    @ViewBuilder private var reviewBar: some View {
         let removeCount = model.confirmedRemoveIDs.count
         if removeCount > 0 {
             Text("\(removeCount.formatted()) to remove · \(DS.size(model.confirmedBytes))")
                 .font(DS.Font.bodyStrong).monospacedDigit()
+                .help(model.heldBackCount > 0 ? "\(model.heldBackCount.formatted()) are outside the test albums and stay for now" : "")
         } else {
             Text(model.toReviewCount > 0 ? "Click a photo to keep or remove it" : "All groups reviewed")
                 .foregroundStyle(DS.Color.secondaryText)
@@ -133,6 +177,11 @@ struct SimilarPhotosView: View {
         Spacer()
         if !showsDone && model.toReviewCount > 0 {
             Button("Confirm All…") { confirmingAll = true }.secondaryAction()
+        }
+        if !model.removableIDs.isEmpty {
+            Button("Remove \(model.removableIDs.count.formatted())…") { confirmingRemove = true }
+                .destructiveAction()
+                .help("Moves what's marked Remove in confirmed groups to Recently Deleted")
         }
     }
 

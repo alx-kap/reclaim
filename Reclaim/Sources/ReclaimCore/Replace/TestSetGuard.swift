@@ -56,6 +56,19 @@ public enum TestSetGuard {
         if !bad.isEmpty { throw GuardError.notTestItems(bad) }
     }
 
+    /// The identifiers that would pass `check` right now: for showing what a screen may change.
+    /// Never a substitute for `check`, which still runs before every change.
+    public static func allowed(_ ids: [String], registry: TestSetRegistry = .init()) -> Set<String> {
+        let testAlbums = userAlbums(titled: albumTitle), trialAlbums = userAlbums(titled: trialAlbumTitle)
+        guard !testAlbums.isEmpty || !trialAlbums.isEmpty, let entries = try? registry.load() else { return [] }
+        var trial = members(of: trialAlbums)
+        let replacements = Set(entries.filter { $0.note.hasPrefix("replacement") }.map(\.localIdentifier))
+        if trialOriginals(trial, replacements: replacements).count > trialLimit { trial = [] }
+        let bad = Set(violations(ids, albumMembers: members(of: testAlbums), registered: Set(entries.map(\.localIdentifier)),
+                                 trialMembers: trial))
+        return Set(ids).subtracting(bad)
+    }
+
     static func members(of albums: [PHAssetCollection]) -> Set<String> {
         var ids = Set<String>()
         let o = PHFetchOptions(); o.includeHiddenAssets = true

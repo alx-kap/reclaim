@@ -167,15 +167,16 @@ private struct PermissionRows: View {
     }
 }
 
-/// "20.1 GB freed so far": shrunk videos plus what was deleted from Messages.
+/// "20.1 GB freed so far": shrunk videos, removed extra shots, and what was deleted from Messages.
 private struct FreedSoFar: View {
     @Environment(AuditModel.self) private var model
     @Environment(AppNavigation.self) private var nav
     @Environment(VideosModel.self) private var videos
     @Environment(MessagesCleanupModel.self) private var cleanup
+    @Environment(SimilarModel.self) private var similar
 
     var body: some View {
-        let freed = videos.totalSaved + model.messagesDeletedBytes(gone: cleanup.gone)
+        let freed = videos.totalSaved + similar.totalFreed + model.messagesDeletedBytes(gone: cleanup.gone)
         if freed > 0 {
             HStack(spacing: 10) {
                 Image(systemName: "checkmark").font(.system(size: 15, weight: .bold)).foregroundStyle(DS.Color.freed)

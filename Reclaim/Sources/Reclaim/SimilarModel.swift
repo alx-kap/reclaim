@@ -127,4 +127,73 @@ final class SimilarModel {
     var agreement: (agreed: Int, total: Int) { review.agreement(in: groups) }
 
     private func save() { try? review.save() }
+
+    // MARK: Removing (M4 step 5)
+
+    enum RemoveState: Equatable {
+        case idle, removing
+        case finished(SimilarRemover.Result)
+        case failed(String)
+    }
+
+    private(set) var removeState: RemoveState = .idle
+    /// Items the test-set guard lets Reclaim change (removal is limited to test copies for now).
+    private(set) var allowed: Set<String> = []
+    private(set) var history: [ReplaceHistory.Day] = []
+    var totalFreed: Int64 { history.reduce(0) { $0 + $1.savedBytes } }
+
+    /// Confirmed groups that can be removed now: something to remove, and every member passes
+    /// the guard (the kept photo may take over favorites and albums, so it counts too).
+    var removable: [ScoredGroup] {
+        reviewable.filter { isConfirmed($0) && !toRemove($0).isEmpty && $0.group.assetIDs.allSatisfy(allowed.contains) }
+    }
+    var removableIDs: [String] { removable.flatMap(toRemove) }
+    var removableBytes: Int64 { removableIDs.reduce(0) { $0 + (assets[$1]?.knownBytes ?? 0) } }
+    /// Confirmed and marked, but outside the test albums.
+    var heldBackCount: Int { confirmedRemoveIDs.count - removableIDs.count }
+
+    func refreshAllowed() {
+        let ids = reviewable.filter(isConfirmed).flatMap(\.group.assetIDs)
+        Task.detached(priority: .utility) {
+            let ok = TestSetGuard.allowed(ids)
+            let days = (try? SimilarRemover().journal.items().filter { $0.preset == "remove-similar" }).map { ReplaceHistory.days($0) } ?? []
+            await MainActor.run { self.allowed = ok; self.history = days }
+        }
+    }
+
+    /// Removes what's marked Remove in every removable group (Reclaim's confirmation comes first,
+    /// in the view; Photos asks again). Returns true when something was removed.
+    @discardableResult
+    func removeConfirmed() async -> Bool {
+        guard removeState != .removing else { return false }
+        let groups = removable
+        let plan = groups.map { g in
+            SimilarRemoval.Group(groupID: g.id, keep: g.group.assetIDs.filter { keep(g).contains($0) }, remove: toRemove(g))
+        }
+        let bytes = Dictionary(plan.flatMap(\.remove).map { ($0, assets[$0]?.knownBytes ?? 0) }, uniquingKeysWith: { a, _ in a })
+        removeState = .removing
+        let outcome = await Task.detached { () -> Result<SimilarRemover.Result, Error> in
+            do { return .success(try await SimilarRemover().remove(plan, bytes: bytes)) } catch { return .failure(error) }
+        }.value
+        switch outcome {
+        case .success(let r):
+            removeState = .finished(r)
+            let gone = Set(r.removed)
+            // Finished groups leave the screen; their decisions are done with.
+            for g in groups where toRemove(g).allSatisfy(gone.contains) { review.reset(g) }
+            removeFinished(gone)
+            save()
+            refreshAllowed()
+            return !r.removed.isEmpty
+        case .failure(let e):
+            removeState = .failed("\(e)")
+            return false
+        }
+    }
+
+    private func removeFinished(_ gone: Set<String>) {
+        groups.removeAll { g in g.group.assetIDs.contains(where: gone.contains) }
+    }
+
+    func dismissRemoveResult() { removeState = .idle }
 }

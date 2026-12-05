@@ -8,10 +8,11 @@ struct HistoryView: View {
     @Environment(AppNavigation.self) private var nav
     @Environment(VideosModel.self) private var videos
     @Environment(MessagesCleanupModel.self) private var cleanup
+    @Environment(SimilarModel.self) private var similar
 
     var body: some View {
         let messagesDeleted = model.messagesDeletedBytes(gone: cleanup.gone)
-        let total = videos.totalSaved + messagesDeleted
+        let total = videos.totalSaved + similar.totalFreed + messagesDeleted
         ScrollView {
             VStack(alignment: .leading, spacing: 36) {
                 VStack(alignment: .leading, spacing: 6) {
@@ -29,6 +30,21 @@ struct HistoryView: View {
                                 HistoryRow(symbol: "video", tint: DS.Color.photos,
                                            title: "Made \(day.count) video\(day.count == 1 ? "" : "s") smaller",
                                            detail: videoDetail(day), amount: DS.size(day.savedBytes), isFreed: true)
+                            }
+                        }
+                    }
+                }
+
+                if !similar.history.isEmpty {
+                    VStack(alignment: .leading, spacing: DS.Space.m) {
+                        SectionHeader("Similar Photos Removed")
+                        GroupedRows {
+                            ForEach(Array(similar.history.enumerated()), id: \.element.id) { i, day in
+                                if i > 0 { GroupDivider(inset: 70) }
+                                HistoryRow(symbol: "square.on.square", tint: DS.Color.livePhotos,
+                                           title: "Removed \(day.count) extra shot\(day.count == 1 ? "" : "s")",
+                                           detail: videoDetail(day).replacingOccurrences(of: "originals", with: "they're"),
+                                           amount: DS.size(day.savedBytes), isFreed: true)
                             }
                         }
                     }
@@ -57,7 +73,7 @@ struct HistoryView: View {
             .frame(maxWidth: 900, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .onAppear { videos.refresh() }
+        .onAppear { videos.refresh(); similar.refreshAllowed() }
     }
 
     private func videoDetail(_ day: ReplaceHistory.Day) -> String {
