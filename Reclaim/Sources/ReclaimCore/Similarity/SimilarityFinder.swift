@@ -18,7 +18,7 @@ public struct SimilarityFinder: Sendable {
     }
 
     public struct Progress: Sendable {
-        public enum Phase: String, Sendable { case photos, videos }
+        public enum Phase: String, Sendable { case photos, videos, scoring }
         public var phase: Phase
         public var done: Int
         public var total: Int
@@ -74,6 +74,37 @@ public struct SimilarityFinder: Sendable {
             }
         }
         return (groups, distances, failed)
+    }
+
+    // MARK: Scoring
+
+    /// Shot features for every photo in `groups` (cached; missing ones measured on ~1024 px renders).
+    public func features(for groups: [SimilarGroup], assets: [String: AssetRecord],
+                         progress: @escaping @Sendable (Progress) -> Void = { _ in }) async throws -> [String: ShotFeatures] {
+        let members = groups.filter { $0.kind == .photos }.flatMap(\.assetIDs).compactMap { assets[$0] }
+        var out = try store.features(for: members)
+        let missing = members.filter { out[$0.localIdentifier] == nil }
+        let cached = members.count - missing.count
+        progress(Progress(phase: .scoring, done: cached, total: members.count))
+        let computed = try await Self.concurrentMap(missing, width: width) { a -> (String, ShotFeatures?) in
+            guard let img = try? await FeaturePrints.image(ofAsset: a.localIdentifier, side: ShotAnalyzer.side),
+                  let f = try? await ShotAnalyzer.features(of: img) else { return (a.localIdentifier, nil) }
+            try? store.save(a, features: f)
+            return (a.localIdentifier, f)
+        } onEach: { n in
+            progress(Progress(phase: .scoring, done: cached + n, total: members.count))
+        }
+        for (id, f) in computed { if let f { out[id] = f } }
+        return out
+    }
+
+    /// Groups found by `run`, scored and ranked (biggest saving first is up to the caller).
+    public func scored(_ result: Result, assets: [AssetRecord],
+                       progress: @escaping @Sendable (Progress) -> Void = { _ in }) async throws -> [ScoredGroup] {
+        let byID = Dictionary(assets.map { ($0.localIdentifier, $0) }, uniquingKeysWith: { a, _ in a })
+        let features = try await self.features(for: result.photoGroups, assets: byID, progress: progress)
+        return result.photoGroups.map { ShotScorer.score($0, assets: byID, features: features) }
+            + result.videoGroups.map { ShotScorer.score(videos: $0, assets: byID) }
     }
 
     // MARK: Videos

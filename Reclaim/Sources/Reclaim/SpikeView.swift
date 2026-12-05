@@ -90,7 +90,7 @@ struct SpikeView: View {
         }
         if args.contains("--similar-check") {
             _ = await PhotoScanner.requestAccess()
-            await SimilarityCheck.run(into: r) { text in Task { @MainActor in status = text } }
+            await SimilarityCheck.run(into: r, scoring: args.contains("--score")) { text in Task { @MainActor in status = text } }
             report = r.text
             save(r)
             return
