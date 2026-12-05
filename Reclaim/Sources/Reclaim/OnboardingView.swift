@@ -6,6 +6,7 @@ import ReclaimCore
 /// First run: one line about the app, the three permissions, Continue (docs/UI-OVERHAUL.md, Welcome mockup).
 struct OnboardingView: View {
     @Environment(AuditModel.self) private var model
+    var onContinue: () -> Void = {}
     @State private var openedDiskSettings = false
     private let timer = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
 
@@ -51,7 +52,7 @@ struct OnboardingView: View {
                 Label("Everything stays on this Mac. Nothing is deleted without you.", systemImage: "lock")
                     .font(DS.Font.body).foregroundStyle(DS.Color.secondaryText)
                 Spacer(minLength: DS.Space.l)
-                Button("Continue") { model.onboardingDone = true }
+                Button("Continue") { model.onboardingDone = true; onContinue() }
                     .primaryAction()
                     .keyboardShortcut(.defaultAction)
                     .disabled(!photosOK && !messagesOK)

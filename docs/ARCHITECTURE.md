@@ -165,6 +165,10 @@ user_quota_snapshots(taken_at, photos_gb, messages_gb, backups_gb, other_gb, pla
 - Contact photos/posters count toward iCloud storage from v26 (Apple Support 108922).
 - "Optimize Storage" only affects local disk, never the iCloud quota.
 
+## iCloud quota (2026-12-05)
+- No public API gives iCloud usage or the plan size. `/usr/bin/brctl quota` (Apple's CloudDocs tool, no special permission, ~0.2 s) prints the account's **free** space: `1160571429980 bytes of quota remaining in personal account`. `ICloudQuota` (ReclaimCore) runs it read-only with a timeout and parses that line; Home shows it at once and, with the per-app figures typed in but no plan picked, uses used + free as the plan size.
+- It doesn't give the per-app breakdown (Photos, Messages, Backups), so the Check iCloud sheet stays for those. Untested: iCloud signed out or iCloud Drive turned off (expected: no such line → nil → Home falls back to "Add your iCloud numbers").
+
 ## Verified on this Mac
 _(macOS 27.2.1, Xcode 27.0, Swift 6.4 — add findings with dates)_
 - 2026-12-03: scaffold builds with SwiftPM; Swift Testing works via `swift test`.

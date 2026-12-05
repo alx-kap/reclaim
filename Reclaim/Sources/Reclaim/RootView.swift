@@ -4,13 +4,14 @@ import ReclaimCore
 
 struct RootView: View {
     @Environment(AuditModel.self) private var model
+    /// `--welcome` shows the welcome screen once more (for checking it); Continue then goes on as on a first run.
+    @State private var forceWelcome = CommandLine.arguments.contains("--welcome")
 
     var body: some View {
-        // `--welcome` shows the welcome screen again without forgetting that it was done (for checking it).
-        if model.onboardingDone && !CommandLine.arguments.contains("--welcome") {
+        if model.onboardingDone && !forceWelcome {
             MainView()
         } else {
-            OnboardingView()
+            OnboardingView(onContinue: { forceWelcome = false })
         }
     }
 }
@@ -113,6 +114,7 @@ extension AuditModel {
     /// Rescan everything (toolbar button and View → Check Again).
     func checkAgain() {
         refreshPermissions()
+        refreshICloudQuota()
         rescanPhotos()
         rescanMessages()
     }

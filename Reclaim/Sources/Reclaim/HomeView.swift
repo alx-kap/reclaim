@@ -88,13 +88,15 @@ struct HomeView: View {
     }
 }
 
-/// The iCloud bar from the figures typed in, or a prompt to add them.
+/// How full iCloud is: free space read from Apple (`brctl quota`) at once, and the bar from the
+/// figures typed in. Without a plan picked, used + free gives the size of the plan.
 private struct ICloudSection: View {
     @Environment(AuditModel.self) private var model
     @Environment(AppNavigation.self) private var nav
 
     var body: some View {
         let f = model.appleFigures
+        let free = model.icloudFreeBytes
         // A Messages reading typed in Clean Up Messages counts too.
         let messagesGB = f.messagesGB ?? model.icloudReadings.latest?.gb
         let parts: [(String, Double?, Color)] = [("Photos", f.photosGB, DS.Color.photos), ("Messages", messagesGB, DS.Color.messages),
@@ -106,26 +108,40 @@ private struct ICloudSection: View {
                 HStack(spacing: DS.Space.l) {
                     Image(systemName: "icloud").font(.system(size: 22)).foregroundStyle(Color.accentColor).frame(width: 30)
                         .accessibilityHidden(true)
-                    Text("Add your iCloud numbers").font(DS.Font.rowTitle)
-                    Spacer()
-                    Button("Add…") { nav.showsICloudSheet = true }.secondaryAction()
+                    if let free {
+                        Text("iCloud").font(DS.Font.rowTitle)
+                        Spacer()
+                        Text("\(DS.size(free)) free").font(DS.Font.rowTitle).monospacedDigit()
+                        Button("Add Details…") { nav.showsICloudSheet = true }.secondaryAction()
+                    } else {
+                        Text("Add your iCloud numbers").font(DS.Font.rowTitle)
+                        Spacer()
+                        Button("Add…") { nav.showsICloudSheet = true }.secondaryAction()
+                    }
                 }
                 .padding(.horizontal, 20).padding(.vertical, 14)
             }
         } else {
             let used = segments.map(\.bytes).reduce(0, +)
+            let capacity = f.planGB.map(bytesFromGB) ?? free.map { used + $0 }
             VStack(alignment: .leading, spacing: DS.Space.m) {
                 SectionHeader(title: "iCloud") {
                     HStack(spacing: DS.Space.s) {
-                        Text(f.planGB.map { "\(DS.size(used)) of \(DS.size(bytesFromGB($0))) used" } ?? "\(DS.size(used)) used")
+                        Text(summary(used: used, capacity: capacity, free: free))
                             .foregroundStyle(DS.Color.secondaryText)
                         Button("Update…") { nav.showsICloudSheet = true }.buttonStyle(.link)
                     }
                     .font(DS.Font.body)
                 }
-                StorageBar(segments: segments, capacity: f.planGB.map(bytesFromGB))
+                StorageBar(segments: segments, capacity: capacity)
             }
         }
+    }
+
+    private func summary(used: Int64, capacity: Int64?, free: Int64?) -> String {
+        var s = capacity.map { "\(DS.size(used)) of \(DS.size($0)) used" } ?? "\(DS.size(used)) used"
+        if let free { s += " · \(DS.size(free)) free" }
+        return s
     }
 }
 

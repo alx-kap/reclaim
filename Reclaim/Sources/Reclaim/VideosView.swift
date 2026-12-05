@@ -74,6 +74,12 @@ struct VideosView: View {
 
     // MARK: Content
 
+    private var noVideos: some View {
+        ContentUnavailableView("No videos to shrink", systemImage: "video",
+                               description: Text("Add videos to an album named “\(TestSetGuard.trialAlbumTitle)” in Photos."))
+            .padding(.vertical, 60)
+    }
+
     @ViewBuilder
     private var content: some View {
         if let error = model.loadError {
@@ -85,11 +91,13 @@ struct VideosView: View {
                 Button("Done") { model.summary = nil }.primaryAction()
             }
         } else if model.candidates.isEmpty {
-            ContentUnavailableView("No videos to shrink", systemImage: "video",
-                                   description: Text("Add videos to an album named “\(TestSetGuard.trialAlbumTitle)” in Photos."))
-                .padding(.vertical, 60)
+            noVideos
         } else {
             VStack(alignment: .leading, spacing: 40) {
+                // Only videos that can't be shrunk: say so instead of showing an empty grid.
+                if model.eligible.isEmpty && model.hiddenByFilters == 0 && model.finished.isEmpty {
+                    noVideos
+                }
                 if !model.eligible.isEmpty || model.hiddenByFilters > 0 {
                     VStack(alignment: .leading, spacing: DS.Space.l) {
                         MediaGrid(items: model.eligible, selection: selection, focus: $focus) { v, isSelected in

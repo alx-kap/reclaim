@@ -81,6 +81,7 @@ _Append one line per work session: date, what was done, what's next, open questi
 
 - 2026-12-04 — UI overhaul planned (docs/UI-OVERHAUL.md), mockups approved, Phase 1 (design system + components, `--gallery`) and Phase 2 (sidebar, Home, Check iCloud sheet, Settings, menus; Overview removed) done on branch `ui-overhaul` (from `m2-messages`). 76 tests. Then Phase 3: Make Videos Smaller rebuilt on the job layout (grid, inspector, action bar, done state); its shrink/remove flow still needs a run on fresh test copies. Phase 4: Messages in Photos on the job layout. Phase 5: storage views restyled, History added. Phase 6: welcome screen, states, keyboard and contrast. Next: Phase 7, the mom test.
 - 2026-12-05 — M4 closed: video copies play in the Similar Photos preview (streamed, looping, Space, slider); ←/→ made button shortcuts so they work with the video controls focused. 111 tests. Step 7 learning moved to the backlog. Author approved the merge: m2-messages, ui-overhaul and m4-best-shot merged into `main` in that order (no conflicts; build + 111 tests pass on main). Next: UI Phase 7 (mom test) or M5.
+- 2026-12-05 — UI Phase 7 started on `ui-phase7`: dry run of the 3 mom-test tasks; Home now shows free iCloud space from `brctl quota` (no typing), empty-state fix in Make Videos Smaller, `--welcome` fix. 113 tests. Script for the real session in docs/MOM-TEST.md. Found: Full Disk Access for Reclaim is off on the author's Mac. Next: the author runs the session, then fix what it finds.
 ---
 
 ## 1. Why this exists
