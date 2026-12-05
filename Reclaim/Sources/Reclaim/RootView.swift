@@ -16,7 +16,7 @@ struct RootView: View {
 
 /// Sidebar destinations (docs/UI-OVERHAUL.md §3). Jobs first, then the storage views.
 enum SidebarItem: String, CaseIterable, Identifiable {
-    case home, videos, cleanup, photos, messages
+    case home, videos, cleanup, photos, messages, history
     var id: String { rawValue }
 
     var title: String {
@@ -26,6 +26,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .cleanup: "Messages in Photos"
         case .photos: "Photos"
         case .messages: "Messages"
+        case .history: "History"
         }
     }
 
@@ -36,6 +37,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .cleanup: "message"
         case .photos: "photo.on.rectangle"
         case .messages: "bubble.left.and.bubble.right"
+        case .history: "clock"
         }
     }
 }
@@ -60,6 +62,7 @@ struct MainView: View {
                 row(.home)
                 Section("Free Up Space") { row(.videos); row(.cleanup) }
                 Section("Your Storage") { row(.photos); row(.messages) }
+                Section { row(.history) }
             }
             .navigationSplitViewColumnWidth(min: 200, ideal: 232)
             .safeAreaInset(edge: .bottom) { ScanStatusFooter().padding(DS.Space.m) }
@@ -70,6 +73,7 @@ struct MainView: View {
             case .cleanup: MessagesCleanupView(cleanup: cleanup)
             case .photos: PhotosView()
             case .messages: MessagesView()
+            case .history: HistoryView()
             }
         }
         .onAppear {

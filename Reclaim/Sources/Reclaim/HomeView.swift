@@ -164,6 +164,7 @@ private struct PermissionRows: View {
 /// "20.1 GB freed so far": shrunk videos plus what was deleted from Messages.
 private struct FreedSoFar: View {
     @Environment(AuditModel.self) private var model
+    @Environment(AppNavigation.self) private var nav
     @Environment(VideosModel.self) private var videos
     @Environment(MessagesCleanupModel.self) private var cleanup
 
@@ -174,6 +175,7 @@ private struct FreedSoFar: View {
                 Image(systemName: "checkmark").font(.system(size: 15, weight: .bold)).foregroundStyle(DS.Color.freed)
                     .accessibilityHidden(true)
                 Text("\(Text(DS.size(freed)).bold().foregroundStyle(DS.Color.freed)) freed so far")
+                Button("History") { nav.section = .history }.buttonStyle(.link)
             }
             .font(DS.Font.body)
             .foregroundStyle(DS.Color.secondaryText)

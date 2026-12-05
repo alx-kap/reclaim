@@ -63,6 +63,8 @@ final class VideosModel {
         var failed: [Line] = []
     }
     var summary: Summary?
+    /// Finished replacements by day, for History.
+    private(set) var history: [ReplaceHistory.Day] = []
     private var summarize: (Summary.Kind, Set<String>)?
 
     private var runTask: Task<Void, Never>?
@@ -191,6 +193,7 @@ final class VideosModel {
 
     private func apply(_ result: Result<[VideoCandidate], Error>, _ items: [ReplaceJournal.Item]) {
         isLoading = false
+        history = ReplaceHistory.days(items)
         switch result {
         case .success(let c): candidates = c; loadError = nil
         case .failure(let e): loadError = "\(e)"; return
