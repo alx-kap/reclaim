@@ -17,6 +17,8 @@ public final class AuditIndexer: Sendable {
         public var conversations: [ConversationRecord]
         public var unassigned: ConversationRecord.Totals
         public var scannedAt: Date?
+        /// Messages per day (see `KeepMessages`); empty until a scan has stored it.
+        public var messageDayCounts: [Int: Int] = [:]
     }
 
     public enum PhotosRefresh: Sendable, Equatable {
@@ -38,8 +40,9 @@ public final class AuditIndexer: Sendable {
     public func cachedMessages() throws -> MessagesData {
         let attachments = try store.loadAttachments()
         let (conversations, unassigned) = try store.loadConversations(attachments: attachments)
+        let days = try store.meta(.messagesDayCounts).flatMap { try? JSONDecoder().decode([Int: Int].self, from: $0) } ?? [:]
         return MessagesData(attachments: attachments, conversations: conversations, unassigned: unassigned,
-                            scannedAt: try store.metaDate(.messagesScannedAt))
+                            scannedAt: try store.metaDate(.messagesScannedAt), messageDayCounts: days)
     }
 
     // MARK: Refresh
@@ -94,7 +97,8 @@ public final class AuditIndexer: Sendable {
         try store.replaceMessages(conversations: result.conversations, attachments: result.attachments)
         let now = Date()
         try store.setMetaDate(.messagesScannedAt, now)
+        try store.setMeta(.messagesDayCounts, try JSONEncoder().encode(result.messageDayCounts))
         return MessagesData(attachments: result.attachments, conversations: result.conversations,
-                            unassigned: result.unassigned, scannedAt: now)
+                            unassigned: result.unassigned, scannedAt: now, messageDayCounts: result.messageDayCounts)
     }
 }

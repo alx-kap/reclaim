@@ -104,7 +104,7 @@ struct LeversCard: View {
                     Text("Nothing measured yet. Allow Photos or Full Disk Access to start.").foregroundStyle(.secondary)
                 }
             } else {
-                let top = model.levers.first?.estimatedBytes ?? 1
+                let top = model.levers.map(\.estimatedBytes).max() ?? 1
                 VStack(spacing: 0) {
                     ForEach(model.levers.filter { $0.estimatedBytes > 0 }) { lever in
                         LeverRow(lever: lever, fraction: Double(lever.estimatedBytes) / Double(max(top, 1)))
@@ -143,6 +143,12 @@ struct LeverRow: View {
                     .font(.caption2.bold())
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background((lever.kind == .nonDestructive ? Color.green : Color.orange).opacity(0.15), in: Capsule())
+                if lever.deletesTexts {
+                    Text("Deletes texts too")
+                        .font(.caption2.bold())
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(Color.red.opacity(0.15), in: Capsule())
+                }
                 Text("Planned for \(lever.milestone)").font(.caption2).foregroundStyle(.secondary)
                 Spacer()
                 Button(expanded ? "Hide details" : "How this is estimated") { withAnimation { expanded.toggle() } }

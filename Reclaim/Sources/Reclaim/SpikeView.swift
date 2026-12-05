@@ -63,6 +63,52 @@ struct SpikeView: View {
             save(r)
             return
         }
+        if args.contains("--gone-detail") {
+            await GoneDetail.run(into: r)
+            report = r.text
+            save(r)
+            return
+        }
+        if args.contains("--gone-report") {
+            await GoneReport.run(into: r)
+            report = r.text
+            save(r)
+            return
+        }
+        if args.contains("--storage-list-probe") {
+            await StorageListProbe.run(into: r)
+            report = r.text
+            save(r)
+            return
+        }
+        if args.contains("--photos-db-probe") {
+            _ = await PhotoScanner.requestAccess()
+            await PhotosDBProbe.run(into: r)
+            report = r.text
+            save(r)
+            return
+        }
+        if args.contains("--duplication-report") {
+            _ = await PhotoScanner.requestAccess()
+            await DuplicationReport.run(into: r)
+            report = r.text
+            save(r)
+            return
+        }
+        if args.contains("--export-check") {
+            await ExportCheck.run(into: r)
+            report = r.text
+            save(r)
+            return
+        }
+        if args.contains("--match-photos") {
+            _ = await PhotoScanner.requestAccess()
+            let count = args.contains("--all") ? nil : args.firstIndex(of: "--count").flatMap { i in i + 1 < args.count ? Int(args[i + 1]) : nil } ?? 300
+            await PhotosMatchCheck.run(into: r, count: count) { text in Task { @MainActor in status = text } }
+            report = r.text
+            save(r)
+            return
+        }
         if CommandLine.arguments.contains("--carryover") {
             await CarryOverCheck.run(into: r) { text in Task { @MainActor in status = text } }
             report = r.text

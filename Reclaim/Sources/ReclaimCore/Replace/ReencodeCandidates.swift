@@ -141,14 +141,15 @@ public enum ReencodePreview {
 public enum PhotosVideo {
     public enum LoadError: Error { case notFound, unavailable }
 
-    /// The video's original (not an edited render), as an AVAsset.
-    public static func asset(_ id: String) async throws -> AVAsset {
+    /// The video's original (not an edited render), as an AVAsset. `preview` asks for a
+    /// medium-quality stream of the current version instead, which starts quickly.
+    public static func asset(_ id: String, preview: Bool = false) async throws -> AVAsset {
         let opts = PHFetchOptions(); opts.includeHiddenAssets = true
         guard let a = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: opts).firstObject else { throw LoadError.notFound }
         let options = PHVideoRequestOptions()
         options.isNetworkAccessAllowed = true
-        options.deliveryMode = .highQualityFormat
-        options.version = .original
+        options.deliveryMode = preview ? .mediumQualityFormat : .highQualityFormat
+        options.version = preview ? .current : .original
         return try await withCheckedThrowingContinuation { c in
             PHImageManager.default().requestAVAsset(forVideo: a, options: options) { asset, _, info in
                 if let asset { c.resume(returning: UncheckedAsset(asset).value) }

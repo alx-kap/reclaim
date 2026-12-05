@@ -51,6 +51,27 @@ final class AuditModel {
 
     var photosScan: ScanState = .idle
     var messagesScan: ScanState = .idle
+    /// "Already in Photos": best match per attachment ROWID (M2).
+    var photoMatches: [Int64: PhotosMatcher.Match] = [:]
+    /// Count and bytes already in Photos, per chat ROWID.
+    var inPhotosByChat: [Int64: (count: Int, bytes: Int64)] = [:]
+    var inPhotosTotal: (count: Int, bytes: Int64) = (0, 0)
+    var matchScan: ScanState = .idle
+    /// Ranked suggestions per chat ROWID (M2 triage).
+    var triage: [Int64: ConversationTriage] = [:]
+    /// Attachment guids in the latest scan (Clean Up Messages starts from these).
+    var presentAttachmentGUIDs: Set<String> = []
+    /// Apple's Messages-in-iCloud figure, typed in over time (M2).
+    var icloudReadings = ICloudReadings.load() { didSet { try? icloudReadings.save() } }
+
+    func addICloudReading(_ gb: Double) {
+        icloudReadings.add(gb)
+        appleFigures.messagesGB = gb
+    }
+
+    /// "Before" point for verifying savings (M2 task 7).
+    var savingsBaseline: SavingsBaseline? = SavingsBaseline.load() { didSet { try? savingsBaseline?.save() } }
+    private var matchTask: Task<Void, Never>?
     var storeError: String?
 
     var appleFigures = AppleFigures.load() { didSet { appleFigures.save() } }
@@ -162,6 +183,7 @@ final class AuditModel {
     func cancelScans() {
         photosTask?.cancel()
         messagesTask?.cancel()
+        matchTask?.cancel()
     }
 
     /// Levers and breakdowns, computed off the main actor.
@@ -175,9 +197,60 @@ final class AuditModel {
              MessagesBreakdown(attachments: attachments, conversations: conversations))
         }.value
         levers = l
+        if messages != nil { presentAttachmentGUIDs = Set(attachments.map(\.guid)) }
         photosBreakdown = assets.isEmpty ? nil : pb
         messagesBreakdown = attachments.isEmpty && conversations.isEmpty ? nil : mb
+        matchPhotos()
     }
+
+    /// Looks for Messages attachments that are already in Photos. Runs once both scans are
+    /// done; restarts when either changes. Read-only.
+    func matchPhotos() {
+        guard !photosScan.isRunning, !messagesScan.isRunning,
+              let assets = photos?.assets, !assets.isEmpty,
+              let attachments = messages?.attachments, !attachments.isEmpty else { return }
+        matchTask?.cancel()
+        matchScan = .running("Looking for photos already in your library…", fraction: nil)
+        matchTask = Task {
+            do {
+                let matcher = PhotosMatcher(store: try MatchStore())
+                let found = try await matcher.run(attachments: attachments, assets: assets) { p in
+                    Task { @MainActor in
+                        guard self.matchScan.isRunning else { return }
+                        self.matchScan = .running("Looking for photos already in your library…",
+                                                  fraction: Double(p.done) / Double(max(p.total, 1)))
+                    }
+                }
+                try Task.checkCancellation()
+                var byRow: [Int64: PhotosMatcher.Match] = [:]
+                for m in found { byRow[m.attachmentRowID] = m }
+                var byChat: [Int64: (count: Int, bytes: Int64)] = [:]
+                var total: (count: Int, bytes: Int64) = (0, 0)
+                for a in attachments where byRow[a.rowID] != nil {
+                    total.count += 1; total.bytes += a.bytes
+                    if let c = a.chatRowID { byChat[c, default: (0, 0)].count += 1; byChat[c, default: (0, 0)].bytes += a.bytes }
+                }
+                let ranked = await Task.detached { ConversationTriage.make(attachments: attachments, inPhotos: Set(byRow.keys)) }.value
+                triage = Dictionary(uniqueKeysWithValues: ranked.map { ($0.chatRowID, $0) })
+                photoMatches = byRow
+                inPhotosByChat = byChat
+                inPhotosTotal = total
+                matchScan = .idle
+            } catch is CancellationError {
+            } catch {
+                matchScan = .failed("\(error)")
+            }
+        }
+    }
+
+    // MARK: Clean Up Messages
+
+    /// Makes the current figures the "before" point.
+    func setBaselineNow() {
+        guard let measured = messagesBreakdown?.total.bytes else { return }
+        savingsBaseline = SavingsBaseline(appleMessagesGB: appleFigures.messagesGB, measuredBytes: measured)
+    }
+
 
     // MARK: Export
 

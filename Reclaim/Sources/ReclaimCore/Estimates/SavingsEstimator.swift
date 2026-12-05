@@ -23,13 +23,13 @@ public struct SavingsEstimator: Sendable {
     public var settings: Settings
     public init(settings: Settings = Settings()) { self.settings = settings }
 
-    /// All levers, largest estimate first.
+    /// All levers, largest estimate first; levers that delete texts come last.
     public func levers(assets: [AssetRecord], attachments: [AttachmentRecord], now: Date = Date()) -> [Lever] {
         let own = assets.filter { $0.source == .userLibrary }
         return [
             reencodeVideos(own), livePhotoVideos(own), burstFrames(own), rawToHEIC(own), jpegToHEIC(own),
             screenshots(own), messagesVideos(attachments), messagesOldAttachments(attachments, now: now),
-        ].sorted { $0.estimatedBytes > $1.estimatedBytes }
+        ].sorted { ($0.deletesTexts ? 1 : 0, $1.estimatedBytes) < ($1.deletesTexts ? 1 : 0, $0.estimatedBytes) }
     }
 
     // MARK: Photos levers

@@ -18,6 +18,8 @@ public struct MessagesScanner: Sendable {
         /// Highest attachment ROWID seen, for incremental rescans.
         public var maxAttachmentRowID: Int64
         public var messageCount: Int
+        /// Messages per day (days since 2001-01-01 UTC), for the Keep Messages calculator.
+        public var messageDayCounts: [Int: Int] = [:]
         public var duration: Duration
     }
 
@@ -69,6 +71,10 @@ public struct MessagesScanner: Sendable {
         emit(.progress(phase: .reading, done: 0, total: 1))
         var messageCount = 0
         try db.query("SELECT COUNT(*) FROM message") { messageCount = Int($0.int(0)) }
+        var dayCounts: [Int: Int] = [:]
+        try db.query("SELECT date FROM message") { row in
+            if let d = row.optionalInt(0).flatMap(AppleDate.date(fromChatDB:)) { dayCounts[KeepMessages.day(d), default: 0] += 1 }
+        }
         var conversations = try readChats(db)
         var rows = try readAttachmentRows(db)
         try Task.checkCancellation()
@@ -95,7 +101,7 @@ public struct MessagesScanner: Sendable {
         let unassigned = Self.totals(rows, into: &conversations)
         return Result(attachments: rows, conversations: conversations, unassigned: unassigned,
                       maxAttachmentRowID: rows.map(\.rowID).max() ?? 0,
-                      messageCount: messageCount, duration: clock.now - start)
+                      messageCount: messageCount, messageDayCounts: dayCounts, duration: clock.now - start)
     }
 
     /// Adds every attachment to its conversation's totals. Returns the totals of attachments
