@@ -1,3 +1,4 @@
+import AVKit
 import SwiftUI
 import ReclaimCore
 
@@ -373,12 +374,21 @@ private struct ShotTile: View {
 }
 
 /// A large look at one shot of a group, with ←/→ through the group and K to keep or remove.
+/// Video copies play (streamed from the library, looping); Space plays or pauses.
 private struct ShotPreview: View {
     let model: SimilarModel
     let group: ScoredGroup
     @State var current: String
     @State private var image: CGImage?
+    @State private var player = AVPlayer()
+    @State private var videoReady = false
+    @State private var isPlaying = false
+    @State private var position: Double = 0
+    @State private var duration: Double = 0
+    @State private var timeObserver: Any?
     @Environment(\.dismiss) private var dismiss
+
+    private var isVideo: Bool { group.group.kind == .videos }
 
     var body: some View {
         let ids = group.group.assetIDs
@@ -401,7 +411,9 @@ private struct ShotPreview: View {
 
             ZStack {
                 Rectangle().fill(.black.opacity(0.04))
-                if let image {
+                if isVideo && videoReady {
+                    PlayerView(player: player)
+                } else if let image {
                     Image(decorative: image, scale: 1).resizable().scaledToFit()
                 } else {
                     ProgressView()
@@ -414,8 +426,10 @@ private struct ShotPreview: View {
                     .background(kept ? Color.accentColor : Color.black.opacity(0.6), in: Capsule())
                     .padding(DS.Space.m)
             }
-            .overlay(alignment: .leading) { stepButton("chevron.left", disabled: index == 0) { step(-1) } }
-            .overlay(alignment: .trailing) { stepButton("chevron.right", disabled: index == ids.count - 1) { step(1) } }
+            .overlay(alignment: .leading) { stepButton("chevron.left", key: .leftArrow, disabled: index == 0) { step(-1) } }
+            .overlay(alignment: .trailing) { stepButton("chevron.right", key: .rightArrow, disabled: index == ids.count - 1) { step(1) } }
+
+            if isVideo { playbackBar }
 
             HStack(spacing: DS.Space.s) {
                 ForEach(Array(ids.enumerated()), id: \.element) { i, id in
@@ -434,12 +448,64 @@ private struct ShotPreview: View {
         }
         .padding(DS.Space.xl)
         .frame(minWidth: 900, idealWidth: 1100, minHeight: 700, idealHeight: 820)
-        .onKeyPress(.leftArrow) { step(-1); return .handled }
-        .onKeyPress(.rightArrow) { step(1); return .handled }
         .task(id: current) {
             image = nil
-            image = await PhotoLibraryAccess.thumbnail(localIdentifier: current, pixels: 2000)
+            if isVideo { await loadVideo() }
+            if image == nil { image = await PhotoLibraryAccess.thumbnail(localIdentifier: current, pixels: 2000) }
         }
+        .onAppear {
+            guard isVideo else { return }
+            timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.1, preferredTimescale: 600), queue: .main) { t in
+                MainActor.assumeIsolated { position = t.seconds }
+            }
+        }
+        .onDisappear {
+            player.pause()
+            if let timeObserver { player.removeTimeObserver(timeObserver) }
+            player.replaceCurrentItem(with: nil)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVPlayerItem.didPlayToEndTimeNotification)) { note in
+            guard let item = note.object as? AVPlayerItem, item === player.currentItem else { return }
+            player.seek(to: .zero); if isPlaying { player.play() }
+        }
+    }
+
+    private var playbackBar: some View {
+        HStack(spacing: DS.Space.s) {
+            Button { togglePlayback() } label: {
+                Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                    .contentTransition(.symbolEffect(.replace)).frame(width: 16)
+            }
+            .keyboardShortcut(.space, modifiers: [])
+            .disabled(!videoReady)
+            .accessibilityLabel(isPlaying ? "Pause" : "Play")
+            Slider(value: Binding(get: { position }, set: { s in
+                position = s
+                player.seek(to: CMTime(seconds: s, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+            }), in: 0...max(duration, 0.1))
+            .disabled(!videoReady)
+            Text("\(Reclaim.duration(position)) / \(Reclaim.duration(duration))")
+                .font(DS.Font.body.monospacedDigit()).foregroundStyle(DS.Color.secondaryText)
+                .frame(width: 90, alignment: .trailing)
+        }
+    }
+
+    private func togglePlayback() {
+        if isPlaying { player.pause() } else { player.play() }
+        isPlaying.toggle()
+    }
+
+    /// Streams the current copy and starts it; the poster frame shows until it's ready.
+    private func loadVideo() async {
+        player.pause()
+        player.replaceCurrentItem(with: nil)
+        videoReady = false; position = 0; duration = 0
+        guard let asset = try? await PhotosVideo.asset(current, preview: true), !Task.isCancelled else { return }
+        duration = (try? await asset.load(.duration).seconds) ?? 0
+        guard !Task.isCancelled else { return }
+        player.replaceCurrentItem(with: AVPlayerItem(asset: asset))
+        videoReady = true
+        player.play(); isPlaying = true
     }
 
     private func step(_ d: Int) {
@@ -448,12 +514,14 @@ private struct ShotPreview: View {
         current = ids[min(max(i + d, 0), ids.count - 1)]
     }
 
-    private func stepButton(_ symbol: String, disabled: Bool, action: @escaping () -> Void) -> some View {
+    /// ←/→ are shortcuts on these buttons, so they work whatever has focus (the video controls take it).
+    private func stepButton(_ symbol: String, key: KeyEquivalent, disabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: 20, weight: .semibold)).foregroundStyle(.white)
                 .frame(width: 44, height: 44).background(.black.opacity(0.45), in: Circle())
         }
         .buttonStyle(.plain).padding(DS.Space.m)
+        .keyboardShortcut(key, modifiers: [])
         .opacity(disabled ? 0 : 1).disabled(disabled)
     }
 }
