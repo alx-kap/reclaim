@@ -70,3 +70,11 @@ private func video(_ id: String, _ duration: TimeInterval, w: Int = 1920, h: Int
     #expect(!DuplicateVideos.isDuplicate(poster: (sky, sky), middle: nil))
     #expect(!DuplicateVideos.isDuplicate(poster: (sky, other), middle: (sky, sky)))
 }
+
+@Test func splitBreaksWhenAShotDriftsFromTheFirst() {
+    // Each step is small (0.2) but the scene keeps moving: 0.2, 0.4, 0.6 from the first shot.
+    let pos: [String: Double] = ["a": 0, "b": 0.2, "c": 0.4, "d": 0.6, "e": 0.8]
+    let d: (String, String) -> Double? = { x, y in abs(pos[x]! - pos[y]!) }
+    #expect(SimilarRuns.split(["a", "b", "c", "d", "e"], threshold: 0.45, distance: d) == [["a", "b", "c", "d", "e"]])
+    #expect(SimilarRuns.split(["a", "b", "c", "d", "e"], threshold: 0.45, maxDrift: 0.5, distance: d) == [["a", "b", "c"], ["d", "e"]])
+}

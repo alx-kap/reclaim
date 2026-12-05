@@ -56,14 +56,19 @@ public enum SimilarRuns {
     }
 
     /// Splits a run where neighbours are further apart than `threshold` (or can't be compared),
-    /// and keeps the parts with 2 or more members.
-    public static func split<T>(_ run: [T], threshold: Double, distance: (T, T) -> Double?) -> [[T]] {
+    /// or where a shot has drifted more than `maxDrift` from its part's first shot (a slow pan or
+    /// a scene that changes a little each shot); keeps the parts with 2 or more members.
+    public static func split<T>(_ run: [T], threshold: Double, maxDrift: Double? = nil, distance: (T, T) -> Double?) -> [[T]] {
         var out: [[T]] = []
         var cur: [T] = []
         for item in run {
-            if let last = cur.last, (distance(last, item) ?? .infinity) > threshold {
-                if cur.count > 1 { out.append(cur) }
-                cur = []
+            if let last = cur.last {
+                let tooFar = (distance(last, item) ?? .infinity) > threshold
+                let drifted = maxDrift.map { (distance(cur[0], item) ?? .infinity) > $0 } ?? false
+                if tooFar || drifted {
+                    if cur.count > 1 { out.append(cur) }
+                    cur = []
+                }
             }
             cur.append(item)
         }

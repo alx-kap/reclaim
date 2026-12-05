@@ -15,6 +15,7 @@ public enum SimilarityCheck {
         } catch { r.add("Setup: \(error)"); return }
         let byID = Dictionary(uniqueKeysWithValues: assets.map { ($0.localIdentifier, $0) })
         if scoring { await score(into: r, assets: assets, finder: finder, progress: progress); return }
+        if CommandLine.arguments.contains("--review-sheets") { await reviewSheets(into: r, assets: assets); return }
         for pass in ["first", "cached"] {
             let start = ContinuousClock.now
             let result: SimilarityFinder.Result
@@ -101,5 +102,67 @@ public enum SimilarityCheck {
         }
         r.add("")
         r.add("Contact sheets: \(sheets.path) (\(chosen.count))")
+    }
+
+    /// The author's confirmed groups where they kept more than Reclaim suggested: contact sheets
+    /// (rows of 8) with their marks and the neighbour print distance, plus distance stats.
+    static func reviewSheets(into r: SpikeReport, assets: [AssetRecord]) async {
+        r.section("Review sheets")
+        let review = SimilarReview.load()
+        let byID = Dictionary(uniqueKeysWithValues: assets.map { ($0.localIdentifier, $0) })
+        guard let store = try? SimilarityStore() else { return }
+        let sheets = ReclaimPaths.caches.appendingPathComponent("spikes/review-sheets", isDirectory: true)
+        try? FileManager.default.removeItem(at: sheets)
+        try? FileManager.default.createDirectory(at: sheets, withIntermediateDirectories: true)
+        var n = 0
+        for (_, d) in review.decisions.sorted(by: { $0.key < $1.key }) where d.isConfirmed && d.keep != d.suggested {
+            let members = d.members.compactMap { byID[$0] }
+            let entries = (try? store.entries(for: members)) ?? [:]
+            var dists: [Double] = []
+            for (a, b) in zip(members, members.dropFirst()) {
+                if let pa = entries[a.localIdentifier]?.print, let pb = entries[b.localIdentifier]?.print, let x = pa.distance(to: pb) { dists.append(x) }
+            }
+            // First-to-last drift: how far the chain wandered.
+            let drift = entries[members.first!.localIdentifier]?.print.flatMap { f in entries[members.last!.localIdentifier]?.print.flatMap { f.distance(to: $0) } } ?? -1
+            let tag = d.keep.count == d.members.count ? "whole" : "more"
+            r.add(String(format: "%02d %@ n=%d keep=%d · neighbour max %.2f mean %.2f · first-last %.2f", n, tag, members.count, d.keep.count,
+                         dists.max() ?? 0, dists.isEmpty ? 0 : dists.reduce(0, +) / Double(dists.count), drift))
+            for (row, chunk) in stride(from: 0, to: members.count, by: 8).map({ ($0 / 8, Array(members[$0..<min($0 + 8, members.count)])) }) where row < 3 {
+                var images: [CGImage?] = []
+                for a in chunk { images.append(try? await FeaturePrints.image(ofAsset: a.localIdentifier, side: 256)) }
+                let labels = chunk.map { a -> String in
+                    let i = members.firstIndex { $0.localIdentifier == a.localIdentifier }!
+                    let mark = d.keep.contains(a.localIdentifier) ? "KEEP" : "remove"
+                    let sug = d.suggested.contains(a.localIdentifier) ? " (Reclaim)" : ""
+                    return "\(i + 1) \(mark)\(sug)" + (i > 0 && i - 1 < dists.count ? String(format: "\nd %.2f", dists[i - 1]) : "")
+                }
+                BestShotSurvey.writeSheet(images, labels: labels, to: sheets.appendingPathComponent(String(format: "%02d-%@-%d.png", n, tag, row)))
+            }
+            n += 1
+        }
+        r.add("Sheets: \(sheets.path)")
+
+        // Re-split the reviewed groups under other rules. "Explained": every part holds at least
+        // one photo the author kept (the new grouping matches their choice). "Split agreed": a
+        // group they accepted with one keeper would now become several parts (more keepers).
+        r.add("")
+        r.add("Rules against the review (confirmed photo groups):")
+        let reviewed = review.decisions.values.filter { $0.isConfirmed && byID[$0.members[0]]?.mediaKind == .image }
+        for (t, drift) in [(0.45, nil), (0.40, nil), (0.45, 0.5), (0.40, 0.5), (0.40, 0.45), (0.35, 0.45)] as [(Double, Double?)] {
+            var explainedMore = 0, more = 0, splitAgreed = 0, agreedN = 0, wholeParts = 0, whole = 0
+            for d in reviewed {
+                let members = d.members.compactMap { byID[$0] }
+                let entries = (try? store.entries(for: members)) ?? [:]
+                let parts = SimilarRuns.split(d.members, threshold: t, maxDrift: drift) { a, b in
+                    entries[a]?.print.flatMap { pa in entries[b]?.print.flatMap { pa.distance(to: $0) } }
+                }
+                if d.keep.count == d.members.count { whole += 1; wholeParts += parts.count; continue }
+                if d.keep == d.suggested { agreedN += 1; if parts.count > 1 { splitAgreed += 1 }; continue }
+                more += 1
+                if parts.count > 1 && parts.allSatisfy({ !d.keep.isDisjoint(with: $0) }) { explainedMore += 1 }
+            }
+            r.add(String(format: "  T %.2f drift %@: kept-more explained %d of %d · agreed groups split %d of %d · kept-whole groups → %d parts (from %d)",
+                         t, drift.map { String(format: "%.2f", $0) } ?? "none", explainedMore, more, splitAgreed, agreedN, wholeParts, whole))
+        }
     }
 }
