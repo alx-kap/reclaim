@@ -52,7 +52,6 @@ enum SidebarItem: String, CaseIterable, Identifiable {
 @MainActor @Observable
 final class AppNavigation {
     var section: SidebarItem? = .home
-    var showsICloudSheet = false
 }
 
 struct MainView: View {
@@ -96,7 +95,6 @@ struct MainView: View {
         }
         // Groups follow the library: refreshed (from the cache, quickly) after each Photos scan.
         .onChange(of: model.photos?.scannedAt) { similar.load(from: model.photos); clutter.load(from: model.photos) }
-        .sheet(isPresented: $nav.showsICloudSheet) { CheckICloudSheet() }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button { model.checkAgain() } label: { Label("Check Again", systemImage: "arrow.clockwise") }
