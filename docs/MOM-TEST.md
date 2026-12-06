@@ -1,5 +1,7 @@
 # The mom test (UI overhaul Phase 7)
 
+> **Closed 2026-12-05:** the author considered the test done ("easy to use"). Kept for reference or a later run with a new user.
+
 Goal (UI-OVERHAUL.md §7): someone who has never seen Reclaim does 3 tasks **without asking for help**. You watch, note every hesitation, and we fix them afterwards. About 20 minutes.
 
 ## Before she sits down (on your Mac)
