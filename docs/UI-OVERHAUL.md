@@ -41,7 +41,7 @@ Sidebar
   ── Free Up Space ──
   Make Videos Smaller       (Shrink Videos)
   Messages Already in Photos (Clean Up Messages)
-  …later jobs appear here only once they ship (Live Photos, Screenshots, Similar Photos)
+  …later jobs appear here only once they ship (Live Photos, Screenshots, Similar Photos) — Similar Photos shipped in M4 and Clutter (screenshots, documents, blurry shots) in M5
   ── Your Storage ──
   Photos                    (today's Photos tab: breakdowns, largest items)
   Messages                  (today's Messages tab: conversations table)
