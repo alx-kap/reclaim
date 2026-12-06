@@ -178,7 +178,7 @@ struct InPhotosBadge: View {
 
     var body: some View {
         Label("In Photos", systemImage: "photo.on.rectangle")
-            .font(.caption2.weight(.medium))
+            .font(DS.Font.badge)
             .padding(.horizontal, 5).padding(.vertical, 1)
             .background(.green.opacity(0.18), in: Capsule())
             .foregroundStyle(.green)
@@ -254,8 +254,8 @@ struct Avatar: View {
     var body: some View {
         ZStack {
             Circle().fill(Color.secondary.opacity(0.25))
-            if isGroup { Image(systemName: "person.2.fill").font(.system(size: 11)) }
-            else { Text(initials).font(.system(size: 11, weight: .semibold)) }
+            if isGroup { Image(systemName: "person.2.fill").font(.system(size: 12)) }
+            else { Text(initials).font(.system(size: 12, weight: .semibold)) }
         }
         .frame(width: 28, height: 28)
     }

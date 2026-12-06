@@ -132,13 +132,13 @@ struct AssetTile: View {
                 .overlay(alignment: .bottomLeading) {
                     if asset.mediaKind == .video {
                         Text(duration(asset.duration))
-                            .font(.caption2.bold()).padding(3)
+                            .font(DS.Font.badge).padding(3)
                             .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 3))
                             .foregroundStyle(.white).padding(4)
                     }
                 }
             .overlay(RoundedRectangle(cornerRadius: 6).stroke(isSelected ? Color.accentColor : .clear, lineWidth: 3))
-            Text(bytes(asset.knownBytes)).font(.caption.monospacedDigit())
+            Text(bytes(asset.knownBytes)).font(DS.Font.label.monospacedDigit())
         }
         .task(id: asset.localIdentifier) {
             image = await PhotoLibraryAccess.thumbnail(localIdentifier: asset.localIdentifier, pixels: 240)
