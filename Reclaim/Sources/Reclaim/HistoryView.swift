@@ -67,7 +67,7 @@ struct HistoryView: View {
                 }
 
                 if let baseline = model.savingsBaseline {
-                    let waiting = (model.icloudReadings.dropBytes ?? 0) <= 0 && messagesDeleted > 0
+                    let waiting = (model.freeSpaceLog.gainBytes ?? 0) <= 0 && messagesDeleted > 0
                     VStack(alignment: .leading, spacing: DS.Space.m) {
                         SectionHeader("Messages")
                         GroupedRows {
@@ -76,7 +76,7 @@ struct HistoryView: View {
                                        amount: DS.size(messagesDeleted), isFreed: !waiting) {
                                 if waiting {
                                     StatusTag(text: "Waiting for iCloud", kind: .pending)
-                                        .help("iCloud can take days to weeks to show deletions. Add a reading when Apple's figure changes.")
+                                        .help("iCloud can take days to weeks to show deletions.")
                                 }
                             }
                         }

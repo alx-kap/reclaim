@@ -2,28 +2,6 @@ import Foundation
 import Observation
 import ReclaimCore
 
-/// The figures Apple shows in Settings → Apple Account → iCloud, typed in by the user (GB).
-/// There is no API for them (PLAN.md §3).
-struct AppleFigures: Codable, Equatable {
-    var photosGB: Double?
-    var messagesGB: Double?
-    var backupsGB: Double?
-    var otherGB: Double?
-    var planGB: Double?
-
-    static let defaultsKey = "appleFigures"
-
-    static func load() -> AppleFigures {
-        guard let d = UserDefaults.standard.data(forKey: defaultsKey),
-              let f = try? JSONDecoder().decode(AppleFigures.self, from: d) else { return AppleFigures() }
-        return f
-    }
-
-    func save() {
-        if let d = try? JSONEncoder().encode(self) { UserDefaults.standard.set(d, forKey: Self.defaultsKey) }
-    }
-}
-
 enum ScanState: Equatable {
     case idle
     case running(String, fraction: Double?)
@@ -63,23 +41,14 @@ final class AuditModel {
     var triage: [Int64: ConversationTriage] = [:]
     /// Attachment guids in the latest scan (Clean Up Messages starts from these).
     var presentAttachmentGUIDs: Set<String> = []
-    /// Apple's Messages-in-iCloud figure, typed in over time (M2).
-    var icloudReadings = ICloudReadings.load() { didSet { try? icloudReadings.save() } }
-
     /// Free iCloud space noted once a day, read from the Mac (no typing).
     var freeSpaceLog = FreeSpaceLog.load() { didSet { try? freeSpaceLog.save() } }
-
-    func addICloudReading(_ gb: Double) {
-        icloudReadings.add(gb)
-        appleFigures.messagesGB = gb
-    }
 
     /// "Before" point for verifying savings (M2 task 7).
     var savingsBaseline: SavingsBaseline? = SavingsBaseline.load() { didSet { try? savingsBaseline?.save() } }
     private var matchTask: Task<Void, Never>?
     var storeError: String?
 
-    var appleFigures = AppleFigures.load() { didSet { appleFigures.save() } }
     var onboardingDone = UserDefaults.standard.bool(forKey: "onboardingDone") {
         didSet { UserDefaults.standard.set(onboardingDone, forKey: "onboardingDone") }
     }
@@ -263,7 +232,7 @@ final class AuditModel {
     /// Makes the current figures the "before" point.
     func setBaselineNow() {
         guard let measured = messagesBreakdown?.total.bytes else { return }
-        savingsBaseline = SavingsBaseline(appleMessagesGB: appleFigures.messagesGB, measuredBytes: measured)
+        savingsBaseline = SavingsBaseline(appleMessagesGB: nil, measuredBytes: measured)
     }
 
 
@@ -271,12 +240,8 @@ final class AuditModel {
 
     /// Writes the audit into a new folder inside `parent` and returns it.
     func export(to parent: URL) throws -> URL {
-        let f = appleFigures
-        let figures: [(String, Double)] = [("Photos", f.photosGB), ("Messages", f.messagesGB), ("Backups", f.backupsGB),
-                                           ("Everything else", f.otherGB), ("Plan", f.planGB)]
-            .compactMap { name, v in v.map { (name, $0) } }
         let input = AuditExport.Input(assets: photos?.assets ?? [], photos: photosBreakdown, messages: messagesBreakdown,
-                                      levers: levers, appleFiguresGB: figures)
+                                      levers: levers, appleFiguresGB: [])
         return try AuditExport.write(input, to: parent) { self.title(for: $0) }
     }
 

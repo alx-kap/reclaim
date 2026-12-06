@@ -109,8 +109,7 @@ private struct ICloudSection: View {
         let free = model.icloudFreeBytes
         let photos = model.photosBreakdown?.total.bytes
         let messages = model.messagesBreakdown?.total.bytes ?? 0
-        let known = model.appleFigures.planGB.map(bytesFromGB)
-        let usage = free.flatMap { f in photos.flatMap { ICloudUsage.estimate(freeBytes: f, photosBytes: $0, messagesBytes: messages, knownPlanBytes: known) } }
+        let usage = free.flatMap { f in photos.flatMap { ICloudUsage.estimate(freeBytes: f, photosBytes: $0, messagesBytes: messages) } }
         if let usage {
             let segments = [
                 StorageBar.Segment(label: "Photos", bytes: usage.photosBytes, color: DS.Color.photos),
