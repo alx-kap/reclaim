@@ -99,60 +99,47 @@ struct HomeView: View {
     }
 }
 
-/// How full iCloud is: free space read from Apple (`brctl quota`) at once, and the bar from the
-/// figures typed in. Without a plan picked, used + free gives the size of the plan.
+/// How full iCloud is, all of it worked out by Reclaim (`ICloudUsage`): free space read from
+/// Apple (`brctl quota`) at once; the plan, used space and the bar follow as soon as Photos and
+/// Messages have been measured. Nothing is typed in.
 private struct ICloudSection: View {
     @Environment(AuditModel.self) private var model
-    @Environment(AppNavigation.self) private var nav
 
     var body: some View {
-        let f = model.appleFigures
         let free = model.icloudFreeBytes
-        // A Messages reading typed in Clean Up Messages counts too.
-        let messagesGB = f.messagesGB ?? model.icloudReadings.latest?.gb
-        let parts: [(String, Double?, Color)] = [("Photos", f.photosGB, DS.Color.photos), ("Messages", messagesGB, DS.Color.messages),
-                                                 ("Backups", f.backupsGB, DS.Color.livePhotos), ("Everything else", f.otherGB, DS.Color.other)]
-        let segments = parts.compactMap { name, gb, color in gb.map { StorageBar.Segment(label: name, bytes: bytesFromGB($0), color: color) } }
-        // A bar with only some parts would look full; ask for the numbers until Photos is in.
-        if segments.isEmpty || f.photosGB == nil {
-            GroupedRows {
-                HStack(spacing: DS.Space.l) {
-                    Image(systemName: "icloud").font(.system(size: 22)).foregroundStyle(Color.accentColor).frame(width: 30)
-                        .accessibilityHidden(true)
-                    if let free {
-                        Text("iCloud").font(DS.Font.rowTitle)
-                        Spacer()
-                        Text("\(DS.size(free)) free").font(DS.Font.rowTitle).monospacedDigit()
-                        Button("Add Details…") { nav.showsICloudSheet = true }.secondaryAction()
-                    } else {
-                        Text("Add your iCloud numbers").font(DS.Font.rowTitle)
-                        Spacer()
-                        Button("Add…") { nav.showsICloudSheet = true }.secondaryAction()
-                    }
-                }
-                .padding(.horizontal, 20).padding(.vertical, 14)
-            }
-        } else {
-            let used = segments.map(\.bytes).reduce(0, +)
-            let capacity = f.planGB.map(bytesFromGB) ?? free.map { used + $0 }
+        let photos = model.photosBreakdown?.total.bytes
+        let messages = model.messagesBreakdown?.total.bytes ?? 0
+        let known = model.appleFigures.planGB.map(bytesFromGB)
+        let usage = free.flatMap { f in photos.flatMap { ICloudUsage.estimate(freeBytes: f, photosBytes: $0, messagesBytes: messages, knownPlanBytes: known) } }
+        if let usage {
+            let segments = [
+                StorageBar.Segment(label: "Photos", bytes: usage.photosBytes, color: DS.Color.photos),
+                StorageBar.Segment(label: "Messages", bytes: usage.messagesBytes, color: DS.Color.messages),
+                StorageBar.Segment(label: "Everything else", bytes: usage.otherBytes, color: DS.Color.other),
+            ].filter { $0.bytes > 0 }
             VStack(alignment: .leading, spacing: DS.Space.m) {
                 SectionHeader(title: "iCloud") {
-                    HStack(spacing: DS.Space.s) {
-                        Text(summary(used: used, capacity: capacity, free: free))
-                            .foregroundStyle(DS.Color.secondaryText)
-                        Button("Update…") { nav.showsICloudSheet = true }.buttonStyle(.link)
-                    }
-                    .font(DS.Font.body)
+                    Text("About \(DS.size(usage.usedBytes)) of \(DS.size(usage.planBytes)) used · \(DS.size(usage.freeBytes)) free")
+                        .font(DS.Font.body).foregroundStyle(DS.Color.secondaryText)
                 }
-                StorageBar(segments: segments, capacity: capacity)
+                StorageBar(segments: segments, capacity: usage.planBytes)
             }
+        } else if let free {
+            GroupedRows { row { Text("\(DS.size(free)) free").font(DS.Font.rowTitle).monospacedDigit() } }
+        } else {
+            GroupedRows { row { Text("Checking iCloud…").font(DS.Font.rowTitle).foregroundStyle(DS.Color.secondaryText) } }
         }
     }
 
-    private func summary(used: Int64, capacity: Int64?, free: Int64?) -> String {
-        var s = capacity.map { "\(DS.size(used)) of \(DS.size($0)) used" } ?? "\(DS.size(used)) used"
-        if let free { s += " · \(DS.size(free)) free" }
-        return s
+    private func row<Trailing: View>(@ViewBuilder trailing: () -> Trailing) -> some View {
+        HStack(spacing: DS.Space.l) {
+            Image(systemName: "icloud").font(.system(size: 22)).foregroundStyle(Color.accentColor).frame(width: 30)
+                .accessibilityHidden(true)
+            Text("iCloud").font(DS.Font.rowTitle)
+            Spacer()
+            trailing()
+        }
+        .padding(.horizontal, 20).padding(.vertical, 14)
     }
 }
 

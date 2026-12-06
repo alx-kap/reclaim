@@ -167,7 +167,8 @@ user_quota_snapshots(taken_at, photos_gb, messages_gb, backups_gb, other_gb, pla
 
 ## iCloud quota (2026-12-05)
 - No public API gives iCloud usage or the plan size. `/usr/bin/brctl quota` (Apple's CloudDocs tool, no special permission, ~0.2 s) prints the account's **free** space: `1160571429980 bytes of quota remaining in personal account`. `ICloudQuota` (ReclaimCore) runs it read-only with a timeout and parses that line; Home shows it at once and, with the per-app figures typed in but no plan picked, uses used + free as the plan size.
-- It doesn't give the per-app breakdown (Photos, Messages, Backups), so the Check iCloud sheet stays for those. Untested: iCloud signed out or iCloud Drive turned off (expected: no such line → nil → Home falls back to "Add your iCloud numbers").
+- **Automatic estimate (2026-12-05, author: no manual entry on Home):** `ICloudUsage` picks the smallest iCloud+ plan (5 GB, 50 GB, 200 GB, 2 TB, 6 TB, 12 TB) that holds free space + Reclaim's measured Photos and Messages, then used = plan − free and everything else = used − Photos − Messages. Real data: 2 TB plan, ~839 GB used, 1.16 TB free (Photos 429 GB, Messages 130 GB, other 281 GB). An estimate: Reclaim's Messages figure runs below Apple's, and family-shared plans or Photos kept off iCloud would skew the plan guess. The typed Apple figures remain in Settings and Clean Up Messages (Check iCloud); only a typed plan size still overrides the guess.
+- brctl doesn't give the per-app breakdown (Photos, Messages, Backups). Untested: iCloud signed out or iCloud Drive turned off (expected: no such line → nil → Home falls back to "Add your iCloud numbers").
 
 ## Verified on this Mac
 _(macOS 27.2.1, Xcode 27.0, Swift 6.4 — add findings with dates)_
