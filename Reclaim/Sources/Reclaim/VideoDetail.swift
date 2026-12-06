@@ -54,7 +54,7 @@ struct VideoDetail: View {
                         .help("The original is in Recently Deleted, so only the new copy can be played.")
                     }
                     if case .failed(let e) = model.playback[video.id] {
-                        Label("Couldn't load: \(e)", systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
+                        Label("Couldn't load: \(e)", systemImage: "exclamationmark.triangle").font(DS.Font.label).foregroundStyle(.orange)
                     }
                     StepList(current: .done(saved: saved))
                 } else {
@@ -120,7 +120,7 @@ struct VideoDetail: View {
                     .help("Delete the new copy and keep the original")
             }
             if case .failed(let e) = model.fullCompare[video.id] {
-                Label("Couldn't load: \(e)", systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
+                Label("Couldn't load: \(e)", systemImage: "exclamationmark.triangle").font(DS.Font.label).foregroundStyle(.orange)
             }
         }
         .padding(12)
@@ -273,17 +273,17 @@ struct StepList: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(step.title).font(.callout.weight(step.id == pos.index ? .semibold : .regular))
                             .foregroundStyle(step.id <= pos.index || pos.index < 0 ? .primary : .secondary)
-                        Text(step.detail).font(.caption).foregroundStyle(.secondary)
+                        Text(step.detail).font(DS.Font.label).foregroundStyle(.secondary)
                     }
                 }
             }
             if case .failed(let why) = current {
                 Label(why, systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption).foregroundStyle(.orange).padding(.top, 8)
-                Text("Nothing was removed. You can try again.").font(.caption).foregroundStyle(.secondary)
+                    .font(DS.Font.label).foregroundStyle(.orange).padding(.top, 8)
+                Text("Nothing was removed. You can try again.").font(DS.Font.label).foregroundStyle(.secondary)
             }
             if case .skipped(let why) = current {
-                Label("Skipped: \(why)", systemImage: "forward.fill").font(.caption).foregroundStyle(.secondary).padding(.top, 8)
+                Label("Skipped: \(why)", systemImage: "forward.fill").font(DS.Font.label).foregroundStyle(.secondary).padding(.top, 8)
             }
         }
         .animation(.snappy, value: pos.index)

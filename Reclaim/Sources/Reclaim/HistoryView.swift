@@ -151,7 +151,9 @@ private struct ReadingsSection: View {
                         .foregroundStyle(DS.Color.freed)
                 }
                 .chartYScale(domain: .automatic(includesZero: false))
-                .chartYAxisLabel("Free (GB)")
+                .chartYAxis { AxisMarks { _ in AxisGridLine(); AxisValueLabel().font(DS.Font.label) } }
+                .chartXAxis { AxisMarks { _ in AxisValueLabel().font(DS.Font.label) } }
+                .chartYAxisLabel { Text("Free (GB)").font(DS.Font.label) }
                 .frame(height: 180)
             }
             if entries.isEmpty {

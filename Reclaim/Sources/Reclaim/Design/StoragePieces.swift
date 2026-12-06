@@ -67,7 +67,7 @@ struct YearChart: View {
         guard let first = sorted.firstIndex(where: { $0.bytes >= threshold }) else { return [] }
         var out: [Bar] = []
         let earlier = sorted[..<first].reduce(Int64(0)) { $0 + $1.bytes }
-        if earlier > 0 { out.append(Bar(label: "Earlier", bytes: earlier)) }
+        if earlier > 0 { out.append(Bar(label: "<’" + String(sorted[first].year).suffix(2), bytes: earlier)) }
         out += sorted[first...].map { Bar(label: String($0.year), bytes: $0.bytes) }
         return out
     }
@@ -82,10 +82,11 @@ struct YearChart: View {
         }
         .chartXAxis {
             AxisMarks { value in
-                AxisValueLabel { if let l = value.as(String.self) { Text(l == "Earlier" ? l : "’" + l.suffix(2)) } }
+                AxisValueLabel { if let l = value.as(String.self) { Text(l.hasPrefix("<") ? l : "’" + l.suffix(2)).font(DS.Font.label) } }
             }
         }
-        .chartYAxisLabel("GB")
+        .chartYAxis { AxisMarks { _ in AxisGridLine(); AxisValueLabel().font(DS.Font.label) } }
+        .chartYAxisLabel { Text("GB").font(DS.Font.label) }
         .frame(height: height)
         .accessibilityLabel("Storage by year")
     }
