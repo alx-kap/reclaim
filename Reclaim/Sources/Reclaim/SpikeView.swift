@@ -96,6 +96,13 @@ struct SpikeView: View {
             save(r)
             return
         }
+        if args.contains("--clutter-survey") {
+            _ = await PhotoScanner.requestAccess()
+            await ClutterSurvey.run(into: r) { text in Task { @MainActor in status = text } }
+            report = r.text
+            save(r)
+            return
+        }
         if args.contains("--similar-check") {
             _ = await PhotoScanner.requestAccess()
             await SimilarityCheck.run(into: r, scoring: args.contains("--score")) { text in Task { @MainActor in status = text } }

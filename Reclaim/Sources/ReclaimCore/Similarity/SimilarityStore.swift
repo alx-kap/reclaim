@@ -21,8 +21,13 @@ public final class SimilarityStore: @unchecked Sendable {
         }
     }
 
-    private let db: SQLiteDatabase
+    let db: SQLiteDatabase
     private let lock = NSLock()
+
+    func withLock<T>(_ body: () throws -> T) rethrows -> T {
+        lock.lock(); defer { lock.unlock() }
+        return try body()
+    }
 
     public init(url: URL = SimilarityStore.defaultURL) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -40,6 +45,7 @@ public final class SimilarityStore: @unchecked Sendable {
                 """)
         }
         try db.execute("CREATE TABLE IF NOT EXISTS features (id TEXT PRIMARY KEY, key TEXT NOT NULL, data BLOB NOT NULL);")
+        try db.execute("CREATE TABLE IF NOT EXISTS clutter (id TEXT PRIMARY KEY, key TEXT NOT NULL, data BLOB NOT NULL);")
     }
 
     /// What the cached values were made from: a change (edit, new render, size) recomputes.
