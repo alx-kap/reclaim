@@ -70,17 +70,24 @@ struct MainView: View {
                 .navigationSplitViewColumnWidth(min: 210, ideal: 240)
                 .safeAreaInset(edge: .bottom) { ScanStatusFooter().padding(.horizontal, DS.Space.l).padding(.vertical, DS.Space.m) }
         } detail: {
-            switch nav.section ?? .home {
-            case .home: HomeView()
-            case .videos: VideosView(model: videos)
-            case .similar: SimilarPhotosView(model: similar)
-            case .clutter: ClutterView(model: clutter)
-            case .cleanup: MessagesCleanupView(cleanup: cleanup)
-            case .photos: PhotosView()
-            case .messages: MessagesView()
-            case .history: HistoryView()
+            Group {
+                switch nav.section ?? .home {
+                case .home: HomeView()
+                case .videos: VideosView(model: videos)
+                case .similar: SimilarPhotosView(model: similar)
+                case .clutter: ClutterView(model: clutter)
+                case .cleanup: MessagesCleanupView(cleanup: cleanup)
+                case .photos: PhotosView()
+                case .messages: MessagesView()
+                case .history: HistoryView()
+                }
             }
+            // A short fade between screens instead of a hard cut.
+            .id(nav.section)
+            .transition(.opacity)
         }
+        .animation(.easeOut(duration: 0.18), value: nav.section)
+        .navigationTitle("")
         .onAppear {
             model.start()
             videos.refresh()
@@ -91,7 +98,7 @@ struct MainView: View {
         .onChange(of: model.photos?.scannedAt) { similar.load(from: model.photos); clutter.load(from: model.photos) }
         .sheet(isPresented: $nav.showsICloudSheet) { CheckICloudSheet() }
         .toolbar {
-            ToolbarItem {
+            ToolbarItem(placement: .primaryAction) {
                 Button { model.checkAgain() } label: { Label("Check Again", systemImage: "arrow.clockwise") }
                     .help(lastChecked)
                     .disabled(model.photosScan.isRunning || model.messagesScan.isRunning)

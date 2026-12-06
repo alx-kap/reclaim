@@ -54,7 +54,7 @@ struct JobScreen<Controls: View, Content: View, Inspector: View, Actions: View>:
         }
         .toolbar {
             if let showsInspector {
-                ToolbarItem {
+                ToolbarItem(placement: .primaryAction) {
                     Button { showsInspector.wrappedValue.toggle() } label: {
                         Label("Details", systemImage: "info.circle")
                     }

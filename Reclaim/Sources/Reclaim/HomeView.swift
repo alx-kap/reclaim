@@ -94,7 +94,7 @@ struct HomeView: View {
             }
             .padding(.horizontal, DS.Space.page).padding(.vertical, 40)
             .frame(maxWidth: 860, alignment: .leading)
-            .frame(maxWidth: .infinity, alignment: .center)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }

@@ -28,7 +28,7 @@ struct VideosView: View {
             actions
         }
         .toolbar {
-            ToolbarItemGroup {
+            ToolbarItemGroup(placement: .primaryAction) {
                 FilterMenu(model: model)
                 Picker("Sort", selection: $model.sortOrder) {
                     ForEach(VideosModel.SortOrder.allCases) { Text($0.rawValue).tag($0) }
