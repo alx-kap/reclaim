@@ -186,7 +186,7 @@ struct Sidebar: View {
     ]
 
     var body: some View {
-        ScrollView {
+        VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(Array(groups.enumerated()), id: \.offset) { index, group in
                     if let title = group.title {
@@ -206,8 +206,9 @@ struct Sidebar: View {
             }
             .padding(.horizontal, DS.Space.s)
             .padding(.top, DS.Space.s)
+            Spacer(minLength: 0)
         }
-        .scrollIndicators(.never)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .focusable()
         .focusEffectDisabled()
         .focused($focused)
