@@ -42,6 +42,8 @@ final class AuditModel {
     var contactsAccess = ContactNameResolver.authorizationStatus == .authorized
 
     // Data
+    /// Free iCloud space from `brctl quota` (nil until read, or when it can't be read).
+    var icloudFreeBytes: Int64?
     var photos: AuditIndexer.PhotosData?
     var messages: AuditIndexer.MessagesData?
     var levers: [Lever] = []
@@ -104,6 +106,10 @@ final class AuditModel {
         loadContacts()
     }
 
+    func refreshICloudQuota() {
+        Task { if let free = await ICloudQuota.freeBytes() { icloudFreeBytes = free } }
+    }
+
     private func loadContacts() {
         guard contactsAccess, contacts == nil else { return }
         let c = ContactNameResolver()
@@ -115,6 +121,7 @@ final class AuditModel {
     /// Shows cached results at once, then refreshes whatever we have access to.
     func start() {
         refreshPermissions()
+        refreshICloudQuota()
         loadContacts()
         guard let indexer else { return }
         Task {

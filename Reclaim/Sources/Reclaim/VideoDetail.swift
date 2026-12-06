@@ -392,21 +392,13 @@ struct CompareSheet: View {
     }
 }
 
-/// One video from the library, full length, with the same controls as the comparison.
+/// One video from the library, full length, in AVKit's player.
 struct PlayerSheet: View {
     let title: String
     let subtitle: String
     let asset: AVAsset
     @Environment(\.dismiss) private var dismiss
     @State private var player = AVPlayer()
-    @State private var position: Double = 0
-    @State private var duration: Double = 0
-    @State private var isPlaying = false
-    @State private var zoom: Double = 1
-    @State private var pan: CGSize = .zero
-    @State private var dragStart: CGSize = .zero
-    @State private var timeObserver: Any?
-    @State private var endObserver: NSObjectProtocol?
 
     var body: some View {
         VStack(spacing: 12) {
@@ -414,72 +406,18 @@ struct PlayerSheet: View {
                 Text(title).font(.title3.bold())
                 Text(subtitle).foregroundStyle(.secondary)
                 Spacer()
-                Picker("Zoom", selection: $zoom) {
-                    Text("Fit").tag(1.0); Text("2×").tag(2.0); Text("4×").tag(4.0)
-                }
-                .pickerStyle(.segmented).frame(width: 160)
-                .onChange(of: zoom) { pan = .zero; dragStart = .zero }
-            }
-            GeometryReader { geo in
-                PlayerView(player: player)
-                    .frame(width: geo.size.width * zoom, height: geo.size.height * zoom)
-                    .offset(x: pan.width - geo.size.width * (zoom - 1) / 2,
-                            y: pan.height - geo.size.height * (zoom - 1) / 2)
-            }
-            .clipped()
-            .contentShape(Rectangle())
-            .gesture(DragGesture().onChanged { v in
-                guard zoom > 1 else { return }
-                pan = CGSize(width: dragStart.width + v.translation.width, height: dragStart.height + v.translation.height)
-            }.onEnded { _ in dragStart = pan })
-            HStack(spacing: 10) {
-                Button { toggle() } label: {
-                    Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                        .contentTransition(.symbolEffect(.replace)).frame(width: 16)
-                }
-                .keyboardShortcut(.space, modifiers: [])
-                Button { player.pause(); isPlaying = false; player.currentItem?.step(byCount: -1) } label: { Image(systemName: "backward.frame.fill") }
-                    .keyboardShortcut(.leftArrow, modifiers: [])
-                Button { player.pause(); isPlaying = false; player.currentItem?.step(byCount: 1) } label: { Image(systemName: "forward.frame.fill") }
-                    .keyboardShortcut(.rightArrow, modifiers: [])
-                Slider(value: Binding(get: { position }, set: { s in
-                    position = s
-                    player.seek(to: CMTime(seconds: s, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
-                }), in: 0...max(duration, 0.1))
-                Text("\(Reclaim.duration(position)) / \(Reclaim.duration(duration))")
-                    .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-                    .frame(width: 90, alignment: .trailing)
                 Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
             }
+            SystemPlayerView(player: player)
+                .background(SpacePlaysVideo(player: player))
         }
         .padding(16)
         .frame(minWidth: 800, minHeight: 640)
-        .onAppear(perform: start)
-        .onDisappear(perform: stop)
-    }
-
-    private func toggle() {
-        if isPlaying { player.pause() } else { player.play() }
-        isPlaying.toggle()
-    }
-
-    private func start() {
-        let item = AVPlayerItem(asset: asset)
-        player.replaceCurrentItem(with: item)
-        Task { duration = (try? await asset.load(.duration).seconds) ?? 0 }
-        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.1, preferredTimescale: 600), queue: .main) { t in
-            position = t.seconds
+        .onAppear {
+            player.replaceCurrentItem(with: AVPlayerItem(asset: asset))
+            player.play()
         }
-        endObserver = NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main) { _ in
-            player.seek(to: .zero); player.play()
-        }
-        player.play(); isPlaying = true
-    }
-
-    private func stop() {
-        player.pause()
-        if let timeObserver { player.removeTimeObserver(timeObserver) }
-        if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
+        .onDisappear { player.pause() }
     }
 }
 
@@ -607,4 +545,49 @@ struct PlayerView: NSViewRepresentable {
         return v
     }
     func updateNSView(_ v: LayerView, context: Context) { if v.playerLayer.player !== player { v.playerLayer.player = player } }
+}
+
+/// AVKit's own player with the standard macOS controls (play/pause, scrubber, volume, full
+/// screen), used wherever one video plays on its own. It shows HDR as Photos does and follows
+/// the system's look. The side-by-side comparison keeps `PlayerView`: its two videos are
+/// driven together by `ComparePlayers`, which separate controls would pull apart.
+struct SystemPlayerView: NSViewRepresentable {
+    let player: AVPlayer
+
+    func makeNSView(context: Context) -> AVPlayerView {
+        let v = AVPlayerView()
+        v.controlsStyle = .inline
+        v.videoGravity = .resizeAspect
+        v.showsFullScreenToggleButton = true
+        v.player = player
+        return v
+    }
+
+    func updateNSView(_ v: AVPlayerView, context: Context) {
+        if v.player !== player { v.player = player }
+    }
+}
+
+extension AVPlayer {
+    /// What Space does everywhere: pause, resume, or start again from the beginning once the
+    /// video has ended.
+    func togglePlayback() {
+        if rate != 0 { pause(); return }
+        if let item = currentItem, item.duration.isNumeric,
+           currentTime() >= item.duration - CMTime(seconds: 0.1, preferredTimescale: 600) {
+            seek(to: .zero)
+        }
+        play()
+    }
+}
+
+/// A Space shortcut for a screen whose player has no button of its own for it.
+struct SpacePlaysVideo: View {
+    let player: AVPlayer?
+    var body: some View {
+        Button("Play or Pause") { player?.togglePlayback() }
+            .keyboardShortcut(.space, modifiers: [])
+            .frame(width: 0, height: 0).opacity(0)
+            .accessibilityHidden(true)
+    }
 }

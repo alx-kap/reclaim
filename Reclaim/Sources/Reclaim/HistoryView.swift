@@ -9,10 +9,11 @@ struct HistoryView: View {
     @Environment(VideosModel.self) private var videos
     @Environment(MessagesCleanupModel.self) private var cleanup
     @Environment(SimilarModel.self) private var similar
+    @Environment(ClutterModel.self) private var clutter
 
     var body: some View {
         let messagesDeleted = model.messagesDeletedBytes(gone: cleanup.gone)
-        let total = videos.totalSaved + similar.totalFreed + messagesDeleted
+        let total = videos.totalSaved + similar.totalFreed + clutter.totalFreed + messagesDeleted
         ScrollView {
             VStack(alignment: .leading, spacing: 36) {
                 VStack(alignment: .leading, spacing: 6) {
@@ -50,6 +51,21 @@ struct HistoryView: View {
                     }
                 }
 
+                if !clutter.history.isEmpty {
+                    VStack(alignment: .leading, spacing: DS.Space.m) {
+                        SectionHeader("Clutter Deleted")
+                        GroupedRows {
+                            ForEach(Array(clutter.history.enumerated()), id: \.element.id) { i, day in
+                                if i > 0 { GroupDivider(inset: 70) }
+                                HistoryRow(symbol: "tray.full", tint: DS.Color.other,
+                                           title: "Deleted \(day.count) item\(day.count == 1 ? "" : "s")",
+                                           detail: videoDetail(day).replacingOccurrences(of: "originals", with: "they're"),
+                                           amount: DS.size(day.savedBytes), isFreed: true)
+                            }
+                        }
+                    }
+                }
+
                 if let baseline = model.savingsBaseline {
                     let waiting = (model.icloudReadings.dropBytes ?? 0) <= 0 && messagesDeleted > 0
                     VStack(alignment: .leading, spacing: DS.Space.m) {
@@ -73,7 +89,7 @@ struct HistoryView: View {
             .frame(maxWidth: 900, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .onAppear { videos.refresh(); similar.refreshAllowed() }
+        .onAppear { videos.refresh(); similar.refreshAllowed(); clutter.refreshAllowed() }
     }
 
     private func videoDetail(_ day: ReplaceHistory.Day) -> String {

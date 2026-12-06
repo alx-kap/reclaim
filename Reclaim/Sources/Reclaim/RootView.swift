@@ -4,20 +4,21 @@ import ReclaimCore
 
 struct RootView: View {
     @Environment(AuditModel.self) private var model
+    /// `--welcome` shows the welcome screen once more (for checking it); Continue then goes on as on a first run.
+    @State private var forceWelcome = CommandLine.arguments.contains("--welcome")
 
     var body: some View {
-        // `--welcome` shows the welcome screen again without forgetting that it was done (for checking it).
-        if model.onboardingDone && !CommandLine.arguments.contains("--welcome") {
+        if model.onboardingDone && !forceWelcome {
             MainView()
         } else {
-            OnboardingView()
+            OnboardingView(onContinue: { forceWelcome = false })
         }
     }
 }
 
 /// Sidebar destinations (docs/UI-OVERHAUL.md §3). Jobs first, then the storage views.
 enum SidebarItem: String, CaseIterable, Identifiable {
-    case home, videos, similar, cleanup, photos, messages, history
+    case home, videos, similar, clutter, cleanup, photos, messages, history
     var id: String { rawValue }
 
     var title: String {
@@ -25,6 +26,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .home: "Home"
         case .videos: "Make Videos Smaller"
         case .similar: "Similar Photos"
+        case .clutter: "Clutter"
         case .cleanup: "Messages in Photos"
         case .photos: "Photos"
         case .messages: "Messages"
@@ -37,6 +39,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .home: "house"
         case .videos: "video"
         case .similar: "square.on.square"
+        case .clutter: "tray.full"
         case .cleanup: "message"
         case .photos: "photo.on.rectangle"
         case .messages: "bubble.left.and.bubble.right"
@@ -58,13 +61,14 @@ struct MainView: View {
     @Environment(VideosModel.self) private var videos
     @Environment(MessagesCleanupModel.self) private var cleanup
     @Environment(SimilarModel.self) private var similar
+    @Environment(ClutterModel.self) private var clutter
 
     var body: some View {
         @Bindable var nav = nav
         NavigationSplitView {
             List(selection: $nav.section) {
                 row(.home)
-                Section("Free Up Space") { row(.videos); row(.similar); row(.cleanup) }
+                Section("Free Up Space") { row(.videos); row(.similar); row(.clutter); row(.cleanup) }
                 Section("Your Storage") { row(.photos); row(.messages) }
                 Section { row(.history) }
             }
@@ -75,6 +79,7 @@ struct MainView: View {
             case .home: HomeView()
             case .videos: VideosView(model: videos)
             case .similar: SimilarPhotosView(model: similar)
+            case .clutter: ClutterView(model: clutter)
             case .cleanup: MessagesCleanupView(cleanup: cleanup)
             case .photos: PhotosView()
             case .messages: MessagesView()
@@ -85,9 +90,10 @@ struct MainView: View {
             model.start()
             videos.refresh()
             similar.load(from: model.photos)
+            clutter.load(from: model.photos)
         }
         // Groups follow the library: refreshed (from the cache, quickly) after each Photos scan.
-        .onChange(of: model.photos?.scannedAt) { similar.load(from: model.photos) }
+        .onChange(of: model.photos?.scannedAt) { similar.load(from: model.photos); clutter.load(from: model.photos) }
         .sheet(isPresented: $nav.showsICloudSheet) { CheckICloudSheet() }
         .toolbar {
             ToolbarItem {
@@ -113,6 +119,7 @@ extension AuditModel {
     /// Rescan everything (toolbar button and View → Check Again).
     func checkAgain() {
         refreshPermissions()
+        refreshICloudQuota()
         rescanPhotos()
         rescanMessages()
     }

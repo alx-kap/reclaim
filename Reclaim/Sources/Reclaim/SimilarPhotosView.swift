@@ -374,7 +374,7 @@ private struct ShotTile: View {
 }
 
 /// A large look at one shot of a group, with ←/→ through the group and K to keep or remove.
-/// Video copies play (streamed from the library, looping); Space plays or pauses.
+/// Video copies play in AVKit's player (streamed from the library); Space plays or pauses.
 private struct ShotPreview: View {
     let model: SimilarModel
     let group: ScoredGroup
@@ -382,10 +382,6 @@ private struct ShotPreview: View {
     @State private var image: CGImage?
     @State private var player = AVPlayer()
     @State private var videoReady = false
-    @State private var isPlaying = false
-    @State private var position: Double = 0
-    @State private var duration: Double = 0
-    @State private var timeObserver: Any?
     @Environment(\.dismiss) private var dismiss
 
     private var isVideo: Bool { group.group.kind == .videos }
@@ -412,7 +408,7 @@ private struct ShotPreview: View {
             ZStack {
                 Rectangle().fill(.black.opacity(0.04))
                 if isVideo && videoReady {
-                    PlayerView(player: player)
+                    SystemPlayerView(player: player)
                 } else if let image {
                     Image(decorative: image, scale: 1).resizable().scaledToFit()
                 } else {
@@ -428,8 +424,6 @@ private struct ShotPreview: View {
             }
             .overlay(alignment: .leading) { stepButton("chevron.left", key: .leftArrow, disabled: index == 0) { step(-1) } }
             .overlay(alignment: .trailing) { stepButton("chevron.right", key: .rightArrow, disabled: index == ids.count - 1) { step(1) } }
-
-            if isVideo { playbackBar }
 
             HStack(spacing: DS.Space.s) {
                 ForEach(Array(ids.enumerated()), id: \.element) { i, id in
@@ -453,59 +447,22 @@ private struct ShotPreview: View {
             if isVideo { await loadVideo() }
             if image == nil { image = await PhotoLibraryAccess.thumbnail(localIdentifier: current, pixels: 2000) }
         }
-        .onAppear {
-            guard isVideo else { return }
-            timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.1, preferredTimescale: 600), queue: .main) { t in
-                MainActor.assumeIsolated { position = t.seconds }
-            }
-        }
+        .background { if isVideo { SpacePlaysVideo(player: videoReady ? player : nil) } }
         .onDisappear {
             player.pause()
-            if let timeObserver { player.removeTimeObserver(timeObserver) }
             player.replaceCurrentItem(with: nil)
         }
-        .onReceive(NotificationCenter.default.publisher(for: AVPlayerItem.didPlayToEndTimeNotification)) { note in
-            guard let item = note.object as? AVPlayerItem, item === player.currentItem else { return }
-            player.seek(to: .zero); if isPlaying { player.play() }
-        }
-    }
-
-    private var playbackBar: some View {
-        HStack(spacing: DS.Space.s) {
-            Button { togglePlayback() } label: {
-                Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                    .contentTransition(.symbolEffect(.replace)).frame(width: 16)
-            }
-            .keyboardShortcut(.space, modifiers: [])
-            .disabled(!videoReady)
-            .accessibilityLabel(isPlaying ? "Pause" : "Play")
-            Slider(value: Binding(get: { position }, set: { s in
-                position = s
-                player.seek(to: CMTime(seconds: s, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
-            }), in: 0...max(duration, 0.1))
-            .disabled(!videoReady)
-            Text("\(Reclaim.duration(position)) / \(Reclaim.duration(duration))")
-                .font(DS.Font.body.monospacedDigit()).foregroundStyle(DS.Color.secondaryText)
-                .frame(width: 90, alignment: .trailing)
-        }
-    }
-
-    private func togglePlayback() {
-        if isPlaying { player.pause() } else { player.play() }
-        isPlaying.toggle()
     }
 
     /// Streams the current copy and starts it; the poster frame shows until it's ready.
     private func loadVideo() async {
         player.pause()
         player.replaceCurrentItem(with: nil)
-        videoReady = false; position = 0; duration = 0
+        videoReady = false
         guard let asset = try? await PhotosVideo.asset(current, preview: true), !Task.isCancelled else { return }
-        duration = (try? await asset.load(.duration).seconds) ?? 0
-        guard !Task.isCancelled else { return }
         player.replaceCurrentItem(with: AVPlayerItem(asset: asset))
         videoReady = true
-        player.play(); isPlaying = true
+        player.play()
     }
 
     private func step(_ d: Int) {
