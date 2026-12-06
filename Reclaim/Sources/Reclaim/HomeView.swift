@@ -10,6 +10,7 @@ struct HomeView: View {
     @Environment(VideosModel.self) private var videos
     @Environment(MessagesCleanupModel.self) private var cleanup
     @Environment(SimilarModel.self) private var similar
+    @Environment(ClutterModel.self) private var clutter
 
     private struct Job: Identifiable {
         let id: SidebarItem
@@ -39,6 +40,17 @@ struct HomeView: View {
             list.append(Job(id: .similar, symbol: "square.on.square", tint: DS.Color.livePhotos,
                             title: "Remove extra shots of the same moment",
                             detail: "\(similar.toReviewCount.formatted()) groups · you choose what stays", bytes: similar.possibleBytes))
+        }
+        if clutter.state == .ready {
+            // Large videos are left out: shrinking them is the bigger, safer lever.
+            let decks: [TriageDeck] = [.category(.screenshots), .category(.screenRecordings), .category(.documents), .category(.blurry)]
+            let bytes = decks.reduce(Int64(0)) { $0 + clutter.bytes($1) }
+            let count = decks.reduce(0) { $0 + clutter.ids($1).count }
+            if bytes > 0 {
+                list.append(Job(id: .clutter, symbol: "tray.full", tint: DS.Color.other,
+                                title: "Go through screenshots, documents and blurry shots",
+                                detail: "\(count.formatted()) items · you decide each one", bytes: bytes))
+            }
         }
         return list.sorted { $0.bytes > $1.bytes }
     }
@@ -190,9 +202,10 @@ private struct FreedSoFar: View {
     @Environment(VideosModel.self) private var videos
     @Environment(MessagesCleanupModel.self) private var cleanup
     @Environment(SimilarModel.self) private var similar
+    @Environment(ClutterModel.self) private var clutter
 
     var body: some View {
-        let freed = videos.totalSaved + similar.totalFreed + model.messagesDeletedBytes(gone: cleanup.gone)
+        let freed = videos.totalSaved + similar.totalFreed + clutter.totalFreed + model.messagesDeletedBytes(gone: cleanup.gone)
         if freed > 0 {
             HStack(spacing: 10) {
                 Image(systemName: "checkmark").font(.system(size: 15, weight: .bold)).foregroundStyle(DS.Color.freed)

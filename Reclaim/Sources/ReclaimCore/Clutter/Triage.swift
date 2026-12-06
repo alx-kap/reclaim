@@ -62,15 +62,16 @@ public enum TriageDeck: Hashable, Sendable, Codable, Identifiable {
         xs.sorted { ($0.creationDate ?? .distantPast, $0.localIdentifier) < ($1.creationDate ?? .distantPast, $1.localIdentifier) }
     }
 
-    /// Months that have reviewable items, newest first, with their item counts.
-    public static func months(_ assets: [AssetRecord], calendar: Calendar = .current) -> [(deck: TriageDeck, count: Int)] {
-        var counts: [Int: Int] = [:]
+    /// Months that have reviewable items, newest first, each with its items oldest first
+    /// (the same items as `.month(y, m).items`, worked out in one pass).
+    public static func months(_ assets: [AssetRecord], calendar: Calendar = .current) -> [(deck: TriageDeck, ids: [String])] {
+        var byMonth: [Int: [AssetRecord]] = [:]
         for a in assets where isReviewable(a) {
             guard let d = a.creationDate else { continue }
             let c = calendar.dateComponents([.year, .month], from: d)
-            counts[c.year! * 100 + c.month!, default: 0] += 1
+            byMonth[c.year! * 100 + c.month!, default: []].append(a)
         }
-        return counts.sorted { $0.key > $1.key }.map { (TriageDeck.month($0.key / 100, $0.key % 100), $0.value) }
+        return byMonth.sorted { $0.key > $1.key }.map { (TriageDeck.month($0.key / 100, $0.key % 100), chronological($0.value).map(\.localIdentifier)) }
     }
 }
 

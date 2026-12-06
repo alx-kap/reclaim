@@ -65,7 +65,7 @@ import Testing
         #expect(TriageDeck.onThisDay.items(assets: xs, categories: [:], today: today, calendar: cal).map(\.localIdentifier) == ["d", "a"])
         let months = TriageDeck.months(xs, calendar: cal)
         #expect(months.map(\.deck) == [.month(2026, 12), .month(2024, 12), .month(2019, 12)])
-        #expect(months.map(\.count) == [1, 3, 1])
+        #expect(months.map(\.ids) == [["c"], ["a", "f", "b"], ["d"]])
     }
 
     @Test func marksQueueAndUndo() {

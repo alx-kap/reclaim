@@ -96,6 +96,14 @@ struct SpikeView: View {
             save(r)
             return
         }
+        if args.contains("--clutter-test-set") {
+            _ = await PhotoScanner.requestAccess()
+            let count = args.firstIndex(of: "--count").flatMap { i in i + 1 < args.count ? Int(args[i + 1]) : nil } ?? 3
+            await ClutterTestSet.importSet(into: r, perCategory: count) { text in Task { @MainActor in status = text } }
+            report = r.text
+            save(r)
+            return
+        }
         if args.contains("--clutter-survey") {
             _ = await PhotoScanner.requestAccess()
             await ClutterSurvey.run(into: r) { text in Task { @MainActor in status = text } }

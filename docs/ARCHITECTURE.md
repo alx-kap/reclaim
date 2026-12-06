@@ -295,3 +295,11 @@ _(macOS 27.2.1, Xcode 27.0, Swift 6.4 — add findings with dates)_
 **S4 — Contacts (2026-12-03)**
 - `CNContactStore` loads 126 contacts in ~0.1 s. Digit matching with a last-9-digits fallback resolves only 192 of 1,658 handles, but those handles carry **79.0 of 80.0 GB** of incoming attachment bytes — most unresolved handles are one-off senders. Good enough; no phone-number library needed.
 - Attachments sent by the user have no sender handle (`is_from_me`), so per-person bytes must come from the chat's participants, not `message.handle_id`.
+
+## Clutter (M5, 2026-12-05)
+- `ClutterAnalyzer` runs on every eligible photo (not screenshots): 512 px render, `CalculateImageAestheticsScoresRequest` (score + `isUtility`), Laplacian variance of the sharpest of 4×4 tiles (so a sharp subject on a blurred background isn't "blurry"), mean brightness. 16,443 photos in 39 s cold (8 at a time), cached in `similarity.sqlite` → `clutter`, keyed like the other caches.
+- Real-library spread: sharpness p1 217, p5 556, median 2,774; aesthetics p10 0.29, median 0.49 (most photos score positive); brightness median 0.47.
+- **Blur rule (contact sheets, `--spike --clutter-survey`):** sharpness < 100 and aesthetics < −0.3 catches walls, floors, pocket shots, motion-blurred frames; it also catches some blurry keepsakes (a baby close-up, a blurred couple shot), which is fine because each item is decided by hand. Sharpness alone is not enough (sky, sea and gradients are soft but fine); aesthetics alone is too aggressive (dark party photos score −0.8 while sharp). Near-black frames: brightness < 0.015 and aesthetics < 0 (night shots at 0.02–0.03 are real photos).
+- `isUtility` finds receipts, labels, serial numbers, photos of screens: 1,569 here (7.1 GB). Looked right on a 24-item sample.
+- Test copies made with `PHAssetCreationRequest` from a screenshot's original keep the screenshot subtype.
+- Deleting a test copy through `TriageRemover` finished in ~2 s with no Photos dialog seen during the 2026-12-05 check (Similar Photos removal showed one in M4). Not yet clear whether Photos skips its confirmation for items the app created itself; check before relying on it.
