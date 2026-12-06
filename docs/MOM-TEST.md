@@ -3,6 +3,10 @@
 Goal (UI-OVERHAUL.md §7): someone who has never seen Reclaim does 3 tasks **without asking for help**. You watch, note every hesitation, and we fix them afterwards. About 20 minutes.
 
 ## Before she sits down (on your Mac)
+0. **Build this branch.** Work on M5 continues on another branch and replaces the app in `~/Library/Caches/Reclaim/build`, so build `ui-phase7` right before the session:
+   ```bash
+   git switch ui-phase7 && cd Reclaim && ./build.sh
+   ```
 1. **Turn Full Disk Access back on for Reclaim.** On 2026-12-05 it was off: Home asked "Allow Reclaim to read Messages", and Messages screens showed cached data with blank thumbnails. System Settings → Privacy & Security → Full Disk Access → Reclaim on. Relaunch and check the prompt is gone.
 2. **Give task 2 something to shrink.** The test-set guard only lets Reclaim change test copies, and none exist now, so Make Videos Smaller is empty. Import 4 copies (new items in "Reclaim Test", removable later with `--remove-test-set`):
    ```bash
