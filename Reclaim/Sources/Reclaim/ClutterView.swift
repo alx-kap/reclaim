@@ -245,6 +245,8 @@ private struct TriageItemView: View {
     @State private var image: CGImage?
     @State private var player: AVPlayer?
     @State private var isPlaying = false
+    /// The stream being fetched; cancelled when the item leaves the screen.
+    @State private var loading: Task<Void, Never>?
 
     private var isVideo: Bool { asset.mediaKind == .video }
 
@@ -259,7 +261,9 @@ private struct TriageItemView: View {
                 } else {
                     ProgressView()
                 }
-                if isVideo && player == nil {
+                if loading != nil {
+                    ProgressView().controlSize(.large)
+                } else if isVideo && player == nil {
                     Button { play() } label: {
                         Image(systemName: "play.fill").font(.system(size: 28)).foregroundStyle(.white)
                             .frame(width: 72, height: 72).background(.black.opacity(0.5), in: Circle())
@@ -304,7 +308,7 @@ private struct TriageItemView: View {
         .task(id: asset.localIdentifier) {
             image = await PhotoLibraryAccess.thumbnail(localIdentifier: asset.localIdentifier, pixels: 1600)
         }
-        .onDisappear { player?.pause(); player = nil }
+        .onDisappear { loading?.cancel(); loading = nil; player?.pause(); player = nil }
     }
 
     private func choice(_ title: String, _ symbol: String, key: KeyEquivalent, _ mark: TriageMark) -> some View {
@@ -316,9 +320,12 @@ private struct TriageItemView: View {
         .help(String(key.character).uppercased())
     }
 
+    /// Streams the video and starts it. A second press while it loads does nothing.
     private func play() {
-        Task {
-            guard let av = try? await PhotosVideo.asset(asset.localIdentifier, preview: true) else { return }
+        guard loading == nil, player == nil else { return }
+        loading = Task {
+            defer { loading = nil }
+            guard let av = try? await PhotosVideo.asset(asset.localIdentifier, preview: true), !Task.isCancelled else { return }
             let p = AVPlayer(playerItem: AVPlayerItem(asset: av))
             player = p
             p.play(); isPlaying = true
@@ -327,6 +334,7 @@ private struct TriageItemView: View {
 
     private func togglePlayback() {
         guard let player else { play(); return }
+        guard loading == nil else { return }
         if isPlaying { player.pause() } else { player.play() }
         isPlaying.toggle()
     }
