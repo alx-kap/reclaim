@@ -87,7 +87,7 @@ struct HistoryView: View {
             }
             .padding(.horizontal, DS.Space.page).padding(.vertical, DS.Space.xxl)
             .frame(maxWidth: 900, alignment: .leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .center)
         }
         .onAppear { videos.refresh(); similar.refreshAllowed(); clutter.refreshAllowed() }
     }
