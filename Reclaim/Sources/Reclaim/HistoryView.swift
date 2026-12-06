@@ -135,38 +135,35 @@ extension HistoryRow where Accessory == EmptyView {
     }
 }
 
-/// Apple's Messages figure as typed in over time.
+/// iCloud free space as Reclaim noted it each day it ran (no typing).
 private struct ReadingsSection: View {
     @Environment(AuditModel.self) private var model
-    @Environment(AppNavigation.self) private var nav
 
     var body: some View {
-        let readings = model.icloudReadings.readings
+        let entries = model.freeSpaceLog.entries
         VStack(alignment: .leading, spacing: DS.Space.m) {
-            SectionHeader(title: "iCloud Readings") {
-                Button("Add Reading…") { nav.showsICloudSheet = true }.buttonStyle(.link).font(DS.Font.body)
-            }
-            if readings.count > 1 {
-                Chart(readings) { r in
-                    LineMark(x: .value("Date", r.date), y: .value("Messages (GB)", r.gb))
-                        .foregroundStyle(DS.Color.messages)
-                    PointMark(x: .value("Date", r.date), y: .value("Messages (GB)", r.gb))
-                        .foregroundStyle(DS.Color.messages)
+            SectionHeader(title: "iCloud Free Space") { EmptyView() }
+            if entries.count > 1 {
+                Chart(entries) { e in
+                    LineMark(x: .value("Date", e.date), y: .value("Free (GB)", Double(e.freeBytes) / 1e9))
+                        .foregroundStyle(DS.Color.freed)
+                    PointMark(x: .value("Date", e.date), y: .value("Free (GB)", Double(e.freeBytes) / 1e9))
+                        .foregroundStyle(DS.Color.freed)
                 }
                 .chartYScale(domain: .automatic(includesZero: false))
-                .chartYAxisLabel("Messages (GB)")
+                .chartYAxisLabel("Free (GB)")
                 .frame(height: 180)
             }
-            if readings.isEmpty {
-                Text("No readings yet").font(DS.Font.body).foregroundStyle(DS.Color.secondaryText)
+            if entries.isEmpty {
+                Text("Reclaim notes this each day it runs").font(DS.Font.body).foregroundStyle(DS.Color.secondaryText)
             } else {
                 GroupedRows {
-                    ForEach(Array(readings.reversed().enumerated()), id: \.element.id) { i, r in
+                    ForEach(Array(entries.reversed().enumerated()), id: \.element.id) { i, e in
                         if i > 0 { GroupDivider() }
                         HStack {
-                            Text(r.date.formatted(date: .abbreviated, time: .omitted))
+                            Text(e.date.formatted(date: .abbreviated, time: .omitted))
                             Spacer()
-                            Text("Messages \(r.gb.formatted()) GB").monospacedDigit()
+                            Text("\(DS.size(e.freeBytes)) free").monospacedDigit()
                         }
                         .font(DS.Font.body)
                         .padding(.horizontal, DS.Space.l).padding(.vertical, 10)
