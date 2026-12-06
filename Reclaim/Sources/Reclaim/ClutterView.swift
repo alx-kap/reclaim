@@ -194,6 +194,7 @@ private struct TriageDeckView: View {
     @Bindable var model: ClutterModel
     let deck: TriageDeck
     let onReview: () -> Void
+    @State private var editingAlbums = false
 
     var body: some View {
         let ids = model.ids(deck)
@@ -214,7 +215,7 @@ private struct TriageDeckView: View {
                 .padding(.horizontal, DS.Space.page)
 
             if let id = model.current, let asset = model.assets[id] {
-                TriageItemView(model: model, asset: asset)
+                TriageItemView(model: model, asset: asset, onEditAlbums: { editingAlbums = true })
                     .id(id)
                     .transition(.asymmetric(insertion: .opacity, removal: .opacity))
             } else {
@@ -223,6 +224,8 @@ private struct TriageDeckView: View {
 
             PrimaryActionBar { MarkedBar(model: model, onReview: onReview) }
         }
+        .onAppear { model.refreshAlbums() }
+        .sheet(isPresented: $editingAlbums) { AlbumPinSheet(model: model) }
     }
 
     private func finished(total: Int) -> some View {
@@ -242,6 +245,7 @@ private struct TriageDeckView: View {
 private struct TriageItemView: View {
     let model: ClutterModel
     let asset: AssetRecord
+    let onEditAlbums: () -> Void
     @State private var image: CGImage?
     @State private var player: AVPlayer?
     @State private var isPlaying = false
@@ -286,7 +290,10 @@ private struct TriageItemView: View {
                 if asset.isFavorite { StatusTag(text: "Favorite", kind: .info) }
                 if asset.hasAdjustments { StatusTag(text: "Edited", kind: .neutral) }
                 if asset.userAlbumCount > 0 { StatusTag(text: "In an album", kind: .neutral) }
+                if model.testCopies.contains(asset.localIdentifier) { StatusTag(text: "Test copy", kind: .pending) }
             }
+
+            albumRow
 
             HStack(spacing: DS.Space.m) {
                 Button { withAnimation(.snappy) { model.undo() } } label: { Label("Undo", systemImage: "arrow.uturn.backward") }
@@ -309,6 +316,37 @@ private struct TriageItemView: View {
             image = await PhotoLibraryAccess.thumbnail(localIdentifier: asset.localIdentifier, pixels: 1600)
         }
         .onDisappear { loading?.cancel(); loading = nil; player?.pause(); player = nil }
+    }
+
+    /// Pinned albums on keys 1–9: press a number to file the item there (again to take it out).
+    private var albumRow: some View {
+        HStack(spacing: DS.Space.s) {
+            ForEach(Array(model.pinnedAlbums.enumerated()), id: \.element.id) { i, album in
+                let isIn = model.currentAlbums.contains(album.id)
+                Button { model.toggleAlbum(key: i + 1) } label: {
+                    HStack(spacing: 5) {
+                        Text("\(i + 1)").monospacedDigit().foregroundStyle(isIn ? .white.opacity(0.8) : DS.Color.secondaryText)
+                        Text(album.title).lineLimit(1)
+                        if isIn { Image(systemName: "checkmark") }
+                    }
+                    .font(.system(size: 13, weight: .medium))
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .foregroundStyle(isIn ? .white : .primary)
+                    .background(isIn ? Color.accentColor : DS.Color.fill, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: [])
+                .help(isIn ? "In “\(album.title)” · press \(i + 1) to take it out" : "Add to “\(album.title)” (\(i + 1))")
+                .accessibilityLabel("\(album.title), \(isIn ? "in album" : "not in album")")
+            }
+            Button(model.pinnedAlbums.isEmpty ? "File into Albums…" : "Albums…", action: onEditAlbums)
+                .buttonStyle(.link).font(DS.Font.body)
+            if let error = model.filingError {
+                Label(error, systemImage: "exclamationmark.triangle").font(DS.Font.label).foregroundStyle(DS.Color.warning).lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .animation(.snappy, value: model.currentAlbums)
     }
 
     private func choice(_ title: String, _ symbol: String, key: KeyEquivalent, _ mark: TriageMark) -> some View {
@@ -437,5 +475,61 @@ struct ClutterReviewSheet: View {
     struct Item: Identifiable {
         let asset: AssetRecord
         var id: String { asset.localIdentifier }
+    }
+}
+
+// MARK: - Albums for filing
+
+/// Picks up to 9 albums for the number keys, or makes a new one.
+private struct AlbumPinSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let model: ClutterModel
+    @State private var newTitle = ""
+    @State private var search = ""
+
+    var body: some View {
+        let shown = model.albums.filter { search.isEmpty || $0.title.localizedCaseInsensitiveContains(search) }
+        VStack(alignment: .leading, spacing: DS.Space.l) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Albums for Filing").font(DS.Font.title)
+                Spacer()
+                Text("\(model.pinnedAlbums.count) of \(PinnedAlbums.limit)").foregroundStyle(DS.Color.secondaryText).monospacedDigit()
+            }
+            TextField("Search albums", text: $search).textFieldStyle(.roundedBorder)
+            List(shown) { album in
+                let pinned = model.isPinned(album.id)
+                Toggle(isOn: Binding(get: { pinned }, set: { model.setPinned(album.id, $0) })) {
+                    HStack {
+                        Text(album.title)
+                        Spacer()
+                        if let n = model.pinned.ids.firstIndex(of: album.id) {
+                            Text("\(n + 1)").font(DS.Font.badge.monospacedDigit())
+                                .padding(.horizontal, 6).padding(.vertical, 2)
+                                .background(Color.accentColor.opacity(0.2), in: Capsule())
+                        }
+                        Text(album.count.formatted()).foregroundStyle(DS.Color.secondaryText).monospacedDigit()
+                    }
+                }
+                .disabled(!pinned && !model.canPinMore)
+            }
+            .listStyle(.bordered)
+            HStack {
+                TextField("New album", text: $newTitle).textFieldStyle(.roundedBorder)
+                    .onSubmit { create() }
+                Button("Create") { create() }.secondaryAction()
+                    .disabled(newTitle.trimmingCharacters(in: .whitespaces).isEmpty || !model.canPinMore)
+                Spacer()
+                Button("Done") { dismiss() }.primaryAction().keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(DS.Space.xl)
+        .frame(minWidth: 520, idealWidth: 560, minHeight: 520, idealHeight: 600)
+        .onAppear { model.refreshAlbums() }
+    }
+
+    private func create() {
+        let title = newTitle
+        newTitle = ""
+        Task { await model.createAlbum(title) }
     }
 }

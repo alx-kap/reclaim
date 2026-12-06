@@ -67,7 +67,7 @@ final class ClutterModel {
 
     var deck: TriageDeck?
     /// The item on screen in the open deck.
-    var current: String?
+    var current: String? { didSet { if current != oldValue { refreshCurrentAlbums() } } }
 
     func ids(_ deck: TriageDeck) -> [String] {
         switch deck {
@@ -131,6 +131,8 @@ final class ClutterModel {
     private(set) var removeState: RemoveState = .idle
     /// Items the test-set guard lets Reclaim change (deletion is limited to test copies for now).
     private(set) var allowed: Set<String> = []
+    /// Reclaim's registered test copies (tagged on screen).
+    private(set) var testCopies: Set<String> = []
     private(set) var history: [ReplaceHistory.Day] = []
     var totalFreed: Int64 { history.reduce(0) { $0 + $1.savedBytes } }
 
@@ -142,8 +144,9 @@ final class ClutterModel {
         let ids = deleteIDs
         Task.detached(priority: .utility) {
             let ok = TestSetGuard.allowed(ids)
+            let copies = Set(((try? TestSetRegistry().load()) ?? []).map(\.localIdentifier))
             let days = (try? TriageRemover().journal.items().filter { $0.preset == TriageRemover.preset }).map { ReplaceHistory.days($0) } ?? []
-            await MainActor.run { self.allowed = ok; self.history = days }
+            await MainActor.run { self.allowed = ok; self.history = days; self.testCopies = copies }
         }
     }
 
@@ -177,4 +180,67 @@ final class ClutterModel {
     }
 
     func dismissRemoveResult() { removeState = .idle }
+
+    // MARK: Filing into albums (M5 step 3)
+
+    private(set) var pinned = PinnedAlbums.load()
+    /// The person's albums (Reclaim's own left out).
+    private(set) var albums: [PhotoAlbums.Album] = []
+    /// Pinned albums the item on screen is in.
+    private(set) var currentAlbums: Set<String> = []
+    private(set) var filingError: String?
+
+    var pinnedAlbums: [PhotoAlbums.Album] { pinned.ids.compactMap { id in albums.first { $0.id == id } } }
+
+    func refreshAlbums() {
+        albums = PhotoAlbums.userAlbums()
+        let before = pinned
+        pinned.keep(only: Set(albums.map(\.id)))
+        if pinned != before { savePins() }
+        refreshCurrentAlbums()
+    }
+
+    private func refreshCurrentAlbums() {
+        guard let id = current, !pinned.ids.isEmpty else { currentAlbums = []; return }
+        currentAlbums = PhotoAlbums.albums(containing: id, among: Set(pinned.ids))
+    }
+
+    /// Number key `n`: puts the item on screen into that pinned album, or takes it out again.
+    func toggleAlbum(key n: Int) {
+        guard let id = current, let album = pinned.album(forKey: n) else { return }
+        let want = !currentAlbums.contains(album)
+        Task {
+            do {
+                let isIn = try await PhotoAlbums.set(id, in: album, to: want)
+                filingError = nil
+                guard current == id else { return }
+                if isIn { currentAlbums.insert(album) } else { currentAlbums.remove(album) }
+            } catch {
+                filingError = "\(error)"
+            }
+        }
+    }
+
+    func isPinned(_ albumID: String) -> Bool { pinned.ids.contains(albumID) }
+    var canPinMore: Bool { pinned.ids.count < PinnedAlbums.limit }
+
+    func setPinned(_ albumID: String, _ on: Bool) {
+        if on { pinned.pin(albumID) } else { pinned.unpin(albumID) }
+        savePins()
+        refreshCurrentAlbums()
+    }
+
+    func createAlbum(_ title: String) async {
+        let title = title.trimmingCharacters(in: .whitespaces)
+        guard !title.isEmpty else { return }
+        do {
+            let id = try await PhotoAlbums.create(title: title)
+            refreshAlbums()
+            setPinned(id, true)
+        } catch {
+            filingError = "\(error)"
+        }
+    }
+
+    private func savePins() { try? pinned.save() }
 }

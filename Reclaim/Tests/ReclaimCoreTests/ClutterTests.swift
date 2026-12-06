@@ -98,3 +98,40 @@ import Testing
         #expect(back.canUndo)
     }
 }
+
+@Suite struct PinnedAlbumsTests {
+    @Test func pinsUpToNineInKeyOrder() {
+        var p = PinnedAlbums()
+        for i in 1...10 { _ = p.pin("a\(i)") }
+        #expect(p.ids.count == 9)
+        let again = p.pin("a1")
+        #expect(!again)
+        #expect(p.album(forKey: 1) == "a1")
+        #expect(p.album(forKey: 9) == "a9")
+        #expect(p.album(forKey: 0) == nil)
+        p.unpin("a2")
+        #expect(p.album(forKey: 2) == "a3")
+        p.keep(only: ["a3", "a5"])
+        #expect(p.ids == ["a3", "a5"])
+        #expect(p.album(forKey: 3) == nil)
+    }
+
+    @Test func emptyHasNoKeys() {
+        #expect(PinnedAlbums().album(forKey: 1) == nil)
+    }
+
+    @Test func scaffoldingAlbumsAreNeverOffered() {
+        #expect(!PhotoAlbums.isOffered(title: "Reclaim Trial"))
+        #expect(!PhotoAlbums.isOffered(title: "Reclaim Test"))
+        #expect(PhotoAlbums.isOffered(title: "Reclaim Test B"))
+        #expect(PhotoAlbums.isOffered(title: "Family"))
+    }
+
+    @Test func persists() throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: "pins-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        var p = PinnedAlbums(); p.pin("x"); p.pin("y")
+        try p.save(to: url)
+        #expect(PinnedAlbums.load(from: url).ids == ["x", "y"])
+    }
+}
