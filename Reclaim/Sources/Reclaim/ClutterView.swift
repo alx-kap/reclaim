@@ -248,7 +248,6 @@ private struct TriageItemView: View {
     let onEditAlbums: () -> Void
     @State private var image: CGImage?
     @State private var player: AVPlayer?
-    @State private var isPlaying = false
     /// The stream being fetched; cancelled when the item leaves the screen.
     @State private var loading: Task<Void, Never>?
 
@@ -259,7 +258,7 @@ private struct TriageItemView: View {
         VStack(spacing: DS.Space.l) {
             ZStack {
                 if let player {
-                    PlayerView(player: player)
+                    SystemPlayerView(player: player)
                 } else if let image {
                     Image(decorative: image, scale: 1).resizable().scaledToFit()
                 } else {
@@ -304,7 +303,7 @@ private struct TriageItemView: View {
                 choice("Delete", "trash", key: "d", .delete)
                 Spacer()
                 if isVideo {
-                    Button { togglePlayback() } label: { Label(isPlaying ? "Pause" : "Play", systemImage: isPlaying ? "pause.fill" : "play.fill") }
+                    Button { togglePlayback() } label: { Label("Play", systemImage: "playpause.fill") }
                         .secondaryAction().keyboardShortcut(.space, modifiers: []).help("Space")
                 } else {
                     Color.clear.frame(width: 80, height: 1)
@@ -366,16 +365,21 @@ private struct TriageItemView: View {
             guard let av = try? await PhotosVideo.asset(asset.localIdentifier, preview: true), !Task.isCancelled else { return }
             let p = AVPlayer(playerItem: AVPlayerItem(asset: av))
             player = p
-            p.play(); isPlaying = true
+            p.play()
         }
     }
 
+    /// Space: starts the video, pauses or resumes it, and plays it again from the start once it has ended.
     private func togglePlayback() {
         guard let player else { play(); return }
         guard loading == nil else { return }
-        if isPlaying { player.pause() } else { player.play() }
-        isPlaying.toggle()
+        if player.rate != 0 { player.pause(); return }
+        if let item = player.currentItem, item.duration.isNumeric, player.currentTime() >= item.duration - CMTime(seconds: 0.1, preferredTimescale: 600) {
+            player.seek(to: .zero)
+        }
+        player.play()
     }
+
 }
 
 private struct ChoiceStyle: ViewModifier {
@@ -531,5 +535,24 @@ private struct AlbumPinSheet: View {
         let title = newTitle
         newTitle = ""
         Task { await model.createAlbum(title) }
+    }
+}
+
+/// AVKit's own player with the standard inline controls (play/pause, scrubber, volume, full
+/// screen); it plays HDR as Photos does.
+struct SystemPlayerView: NSViewRepresentable {
+    let player: AVPlayer
+
+    func makeNSView(context: Context) -> AVPlayerView {
+        let v = AVPlayerView()
+        v.controlsStyle = .inline
+        v.videoGravity = .resizeAspect
+        v.showsFullScreenToggleButton = true
+        v.player = player
+        return v
+    }
+
+    func updateNSView(_ v: AVPlayerView, context: Context) {
+        if v.player !== player { v.player = player }
     }
 }
