@@ -31,7 +31,7 @@ struct PhotosView: View {
                 LoadingState(text: "Reading your library…")
             }
         }
-        .inspector(isPresented: $showsInspector) {
+        .sidePanel(isPresented: $showsInspector, width: 300) {
             Group {
                 if let a = model.photosBreakdown?.largest.first(where: { $0.localIdentifier == focus }) {
                     AssetDetail(asset: a)
@@ -39,7 +39,6 @@ struct PhotosView: View {
                     ContentUnavailableView("No Item Selected", systemImage: "photo")
                 }
             }
-            .inspectorColumnWidth(min: 260, ideal: 300, max: 380)
         }
         .toolbar {
             ToolbarItem {

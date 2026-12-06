@@ -24,7 +24,7 @@ struct MessagesView: View {
                 LoadingState(text: "Reading Messages…")
             }
         }
-        .inspector(isPresented: $showsInspector) {
+        .sidePanel(isPresented: $showsInspector, width: 320) {
             Group {
                 if let id = selectedChat, let chat = model.messagesBreakdown?.conversations.first(where: { $0.id == id }) {
                     ConversationDetail(chat: chat)
@@ -32,7 +32,6 @@ struct MessagesView: View {
                     ContentUnavailableView("No Conversation Selected", systemImage: "bubble.left.and.bubble.right")
                 }
             }
-            .inspectorColumnWidth(min: 280, ideal: 320, max: 420)
         }
         .toolbar {
             ToolbarItem {

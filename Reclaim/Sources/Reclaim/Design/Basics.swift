@@ -152,3 +152,32 @@ extension View {
         buttonStyle(.bordered).controlSize(.large)
     }
 }
+
+extension View {
+    /// A details panel on the right that slides in. Used instead of `.inspector`: the system
+    /// inspector draws its scrolling content about 52 pt away from where clicks and hover land
+    /// (the toolbar's height), so buttons in it were hard to hit.
+    func sidePanel<Panel: View>(isPresented: Binding<Bool>, width: CGFloat = 320,
+                                @ViewBuilder content: () -> Panel) -> some View {
+        let panel = content()
+        let open = isPresented.wrappedValue
+        // The content gives up the panel's width (padding), and the panel is laid over that strip
+        // at the trailing edge, so nothing can push it past the window.
+        return self
+            .padding(.trailing, open ? width + 1 : 0)
+            .clipped()
+            .overlay(alignment: .trailing) {
+                if open {
+                    HStack(spacing: 0) {
+                        Divider()
+                        panel
+                            .frame(width: width)
+                            .frame(maxHeight: .infinity)
+                            .background(DS.Color.groupBackground.opacity(0.5))
+                    }
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                }
+            }
+        .animation(.easeOut(duration: 0.22), value: isPresented.wrappedValue)
+    }
+}
