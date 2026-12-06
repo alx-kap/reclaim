@@ -16,10 +16,7 @@ final class ClutterModel {
     private(set) var state: LoadState = .idle
     private(set) var categories: [ClutterCategory: [AssetRecord]] = [:]
     private(set) var assets: [String: AssetRecord] = [:]
-    private(set) var library: [AssetRecord] = []
     private(set) var triage = TriageState.load()
-    /// Months with items, newest first (indexed once per load: a month deck is a lookup).
-    private(set) var months: [(deck: TriageDeck, ids: [String])] = []
     private var task: Task<Void, Never>?
     private var loadedFrom: Date?
 
@@ -42,10 +39,8 @@ final class ClutterModel {
             }.value
             switch result {
             case .success(let (assets, found)):
-                library = assets
                 self.assets = Dictionary(assets.map { ($0.localIdentifier, $0) }, uniquingKeysWith: { a, _ in a })
                 categories = found.categories
-                months = TriageDeck.months(assets)
                 state = .ready
                 loadedFrom = scannedAt
                 // Marks on items that are gone from the library are dropped.
@@ -72,8 +67,6 @@ final class ClutterModel {
     func ids(_ deck: TriageDeck) -> [String] {
         switch deck {
         case .category(let c): (categories[c] ?? []).map(\.localIdentifier)
-        case .month: months.first { $0.deck == deck }?.ids ?? []
-        case .onThisDay: deck.items(assets: library, categories: categories).map(\.localIdentifier)
         }
     }
     func items(_ deck: TriageDeck) -> [AssetRecord] { ids(deck).compactMap { assets[$0] } }
@@ -167,10 +160,8 @@ final class ClutterModel {
             let gone = Set(r.removed)
             triage.forget(gone)
             save()
-            library.removeAll { gone.contains($0.localIdentifier) }
             for id in gone { assets[id] = nil }
             for (c, xs) in categories { categories[c] = xs.filter { !gone.contains($0.localIdentifier) } }
-            months = TriageDeck.months(library)
             refreshAllowed()
             return !gone.isEmpty
         case .failure(let e):

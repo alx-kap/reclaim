@@ -16,7 +16,7 @@ import Testing
     @Test func metadataCategories() {
         #expect(ClutterSorter.category(of: Self.asset("s", subtypes: .screenshot), features: nil) == .screenshots)
         #expect(ClutterSorter.category(of: Self.asset("r", .video, subtypes: .screenRecording), features: nil) == .screenRecordings)
-        #expect(ClutterSorter.category(of: Self.asset("v", .video, bytes: 600_000_000), features: nil) == .largeVideos)
+        #expect(ClutterSorter.category(of: Self.asset("v", .video, bytes: 600_000_000), features: nil) == nil)
         #expect(ClutterSorter.category(of: Self.asset("v2", .video, bytes: 100_000_000), features: nil) == nil)
         // A photo without measurements is in no Vision category.
         #expect(ClutterSorter.category(of: Self.asset("p"), features: nil) == nil)
@@ -49,23 +49,9 @@ import Testing
     @Test func sortOrders() {
         let xs = [Self.asset("old", subtypes: .screenshot, date: "2020-01-01T00:00:00Z"),
                   Self.asset("new", subtypes: .screenshot, date: "2025-01-01T00:00:00Z"),
-                  Self.asset("big", .video, bytes: 2_000_000_000), Self.asset("bigger", .video, bytes: 3_000_000_000)]
+]
         let c = ClutterSorter.sort(xs, features: [:])
         #expect(c[.screenshots]?.map(\.localIdentifier) == ["new", "old"])
-        #expect(c[.largeVideos]?.map(\.localIdentifier) == ["bigger", "big"])
-    }
-
-    @Test func monthAndOnThisDayDecks() {
-        var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "UTC")!
-        let xs = [Self.asset("a", date: "2024-12-05T10:00:00Z"), Self.asset("b", date: "2024-12-20T10:00:00Z"),
-                  Self.asset("c", date: "2026-12-05T08:00:00Z"), Self.asset("d", date: "2019-12-05T08:00:00Z"),
-                  Self.asset("h", date: "2024-12-06T10:00:00Z", hidden: true), Self.asset("f", date: "2024-12-07T10:00:00Z", favorite: true)]
-        let today = ISO8601DateFormatter().date(from: "2026-12-05T12:00:00Z")!
-        #expect(TriageDeck.month(2024, 12).items(assets: xs, categories: [:], calendar: cal).map(\.localIdentifier) == ["a", "f", "b"])
-        #expect(TriageDeck.onThisDay.items(assets: xs, categories: [:], today: today, calendar: cal).map(\.localIdentifier) == ["d", "a"])
-        let months = TriageDeck.months(xs, calendar: cal)
-        #expect(months.map(\.deck) == [.month(2026, 12), .month(2024, 12), .month(2019, 12)])
-        #expect(months.map(\.ids) == [["c"], ["a", "f", "b"], ["d"]])
     }
 
     @Test func marksQueueAndUndo() {

@@ -2,7 +2,7 @@ import Foundation
 
 /// The clutter categories of M5: kinds of items people usually don't need to keep.
 public enum ClutterCategory: String, CaseIterable, Sendable, Codable, Identifiable {
-    case screenshots, screenRecordings, documents, blurry, largeVideos
+    case screenshots, screenRecordings, documents, blurry
     public var id: String { rawValue }
 
     public var title: String {
@@ -11,7 +11,6 @@ public enum ClutterCategory: String, CaseIterable, Sendable, Codable, Identifiab
         case .screenRecordings: "Screen Recordings"
         case .documents: "Documents & Receipts"
         case .blurry: "Blurry & Accidental"
-        case .largeVideos: "Large Videos"
         }
     }
 
@@ -21,7 +20,6 @@ public enum ClutterCategory: String, CaseIterable, Sendable, Codable, Identifiab
 
 /// Thresholds for the categories (calibrated on the author's library, ARCHITECTURE.md → Clutter).
 public struct ClutterRules: Sendable, Equatable {
-    public var largeVideoBytes: Int64 = 500_000_000
     /// Blurry: the sharpest tile's Laplacian variance below this (library p1 is ~220)…
     public var blurSharpness: Double = 100
     /// …and Vision's aesthetics score below this (library p10 is ~0.29).
@@ -57,7 +55,6 @@ public enum ClutterSorter {
             return nil
         case .video:
             if a.subtypes.contains(.screenRecording) { return .screenRecordings }
-            if a.knownBytes >= rules.largeVideoBytes { return .largeVideos }
             return nil
         default:
             return nil
@@ -69,7 +66,7 @@ public enum ClutterSorter {
         return f.brightness < rules.darkBrightness && (f.aesthetics ?? 0) < rules.darkAesthetics
     }
 
-    /// Every category with its items, newest first (large videos: largest first).
+    /// Every category with its items, newest first.
     public static func sort(_ assets: [AssetRecord], features: [String: ClutterFeatures],
                             rules: ClutterRules = .init()) -> [ClutterCategory: [AssetRecord]] {
         var out: [ClutterCategory: [AssetRecord]] = [:]
@@ -77,9 +74,7 @@ public enum ClutterSorter {
             if let c = category(of: a, features: features[a.localIdentifier], rules: rules) { out[c, default: []].append(a) }
         }
         for (c, xs) in out {
-            out[c] = c == .largeVideos
-                ? xs.sorted { ($0.knownBytes, $0.localIdentifier) > ($1.knownBytes, $1.localIdentifier) }
-                : xs.sorted { ($0.creationDate ?? .distantPast, $0.localIdentifier) > ($1.creationDate ?? .distantPast, $1.localIdentifier) }
+            out[c] = xs.sorted { ($0.creationDate ?? .distantPast, $0.localIdentifier) > ($1.creationDate ?? .distantPast, $1.localIdentifier) }
         }
         return out
     }

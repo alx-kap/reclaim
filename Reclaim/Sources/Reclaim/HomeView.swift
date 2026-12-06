@@ -42,8 +42,7 @@ struct HomeView: View {
                             detail: "\(similar.toReviewCount.formatted()) groups · you choose what stays", bytes: similar.possibleBytes))
         }
         if clutter.state == .ready {
-            // Large videos are left out: shrinking them is the bigger, safer lever.
-            let decks: [TriageDeck] = [.category(.screenshots), .category(.screenRecordings), .category(.documents), .category(.blurry)]
+            let decks = ClutterCategory.allCases.map(TriageDeck.category)
             let bytes = decks.reduce(Int64(0)) { $0 + clutter.bytes($1) }
             let count = decks.reduce(0) { $0 + clutter.ids($1).count }
             if bytes > 0 {

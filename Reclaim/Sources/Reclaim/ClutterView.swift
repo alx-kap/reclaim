@@ -3,7 +3,7 @@ import SwiftUI
 import ReclaimCore
 
 /// Clutter (M5): categories of things people rarely keep (screenshots, documents, blurry shots,
-/// large videos), and months / On This Day, gone through one item at a time with K / D / L / U.
+/// gone through one item at a time with K / D / L / U.
 /// Marks delete nothing; Review lists what's marked Delete, and Delete there is confirmed twice.
 struct ClutterView: View {
     @Environment(AuditModel.self) private var audit
@@ -43,11 +43,8 @@ struct ClutterView: View {
 
     // MARK: Overview
 
-    @State private var showsAllMonths = false
-
     private var overview: some View {
-        // Large videos are left out, as on Home: shrinking them is the bigger, safer lever.
-        let total = ClutterCategory.allCases.filter { $0 != .largeVideos }.reduce(Int64(0)) { $0 + model.bytes(.category($1)) }
+        let total = ClutterCategory.allCases.reduce(Int64(0)) { $0 + model.bytes(.category($1)) }
         return JobScreen(title: "Clutter", heroValue: DS.size(total), heroLabel: "to look through") {
             StatusTag(text: "Test albums only", kind: .pending).fixedSize()
                 .help("For now Reclaim only deletes test copies in “\(TestSetGuard.albumTitle)”. You can go through everything.")
@@ -59,26 +56,6 @@ struct ClutterView: View {
                               alignment: .leading, spacing: DS.Space.l) {
                         ForEach(ClutterCategory.allCases) { c in
                             DeckCard(model: model, deck: .category(c)) { model.open(.category(c)) }
-                        }
-                    }
-                }
-                VStack(alignment: .leading, spacing: DS.Space.l) {
-                    SectionHeader(title: "By Date") {
-                        if model.months.count > 12 {
-                            Button(showsAllMonths ? "Show Fewer" : "Show All") { withAnimation(.snappy) { showsAllMonths.toggle() } }
-                                .buttonStyle(.link).font(DS.Font.body)
-                        }
-                    }
-                    GroupedRows {
-                        let today = model.ids(.onThisDay)
-                        if !today.isEmpty {
-                            DeckRow(model: model, deck: .onThisDay, symbol: "calendar") { model.open(.onThisDay) }
-                            GroupDivider(inset: 56)
-                        }
-                        let months = showsAllMonths ? model.months : Array(model.months.prefix(12))
-                        ForEach(Array(months.enumerated()), id: \.element.deck) { i, m in
-                            if i > 0 { GroupDivider(inset: 56) }
-                            DeckRow(model: model, deck: m.deck, symbol: "photo.on.rectangle") { model.open(m.deck) }
                         }
                     }
                 }
@@ -155,35 +132,6 @@ private struct DeckCard: View {
 
     @ViewBuilder private func tile(_ ids: [String], _ i: Int) -> some View {
         if i < ids.count { Thumbnail(id: ids[i], pixels: 240) } else { Rectangle().fill(DS.Color.fill) }
-    }
-}
-
-/// A month or On This Day in the By Date list.
-private struct DeckRow: View {
-    let model: ClutterModel
-    let deck: TriageDeck
-    let symbol: String
-    let action: () -> Void
-
-    var body: some View {
-        let total = model.ids(deck).count
-        let left = model.queue(deck).count
-        Button(action: action) {
-            HStack(spacing: DS.Space.l) {
-                Image(systemName: symbol).font(.system(size: 17)).foregroundStyle(DS.Color.secondaryText).frame(width: 24)
-                Text(deck.title).font(DS.Font.rowTitle)
-                Spacer()
-                Text("\(total.formatted()) items").foregroundStyle(DS.Color.secondaryText).monospacedDigit()
-                Text(left == 0 ? "Done" : left == total ? "" : "\(left.formatted()) left")
-                    .foregroundStyle(left == 0 ? DS.Color.freed : DS.Color.secondaryText).monospacedDigit()
-                    .frame(width: 90, alignment: .trailing)
-                Image(systemName: "chevron.right").foregroundStyle(.tertiary)
-            }
-            .font(DS.Font.body)
-            .padding(.horizontal, DS.Space.l).padding(.vertical, DS.Space.m)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
     }
 }
 
