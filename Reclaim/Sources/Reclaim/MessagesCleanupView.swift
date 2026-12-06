@@ -105,11 +105,13 @@ private struct CleanupJob: View {
                     .popover(isPresented: $showHow, arrowEdge: .leading) { HowToDelete() }
             }
             GroupDivider()
-            StepRow(number: 3, title: "Check iCloud again in a few days") {
-                if let drop = model.icloudReadings.dropBytes, drop > 0 {
-                    Text("−\(DS.size(drop))").font(DS.Font.bodyStrong).foregroundStyle(DS.Color.freed).monospacedDigit()
+            StepRow(number: 3, title: "Watch iCloud free space") {
+                if let gain = model.freeSpaceLog.gainBytes, gain > 0, let since = model.freeSpaceLog.first?.date {
+                    Text("+\(DS.size(gain)) since \(since.formatted(.dateTime.month(.abbreviated).day()))")
+                        .font(DS.Font.bodyStrong).foregroundStyle(DS.Color.freed).monospacedDigit()
+                } else if let free = model.icloudFreeBytes {
+                    Text("\(DS.size(free)) free").font(DS.Font.body).foregroundStyle(DS.Color.secondaryText).monospacedDigit()
                 }
-                Button("Add Reading…") { nav.showsICloudSheet = true }.secondaryAction()
             }
         }
     }

@@ -49,8 +49,8 @@ struct JobScreen<Controls: View, Content: View, Inspector: View, Actions: View>:
             }
             PrimaryActionBar { actions }
         }
-        .inspector(isPresented: showsInspector ?? .constant(false)) {
-            inspector.inspectorColumnWidth(min: 260, ideal: 300, max: 380)
+        .sidePanel(isPresented: showsInspector ?? .constant(false), width: 300) {
+            inspector
         }
         .toolbar {
             if let showsInspector {

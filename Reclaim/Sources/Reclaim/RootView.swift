@@ -66,14 +66,9 @@ struct MainView: View {
     var body: some View {
         @Bindable var nav = nav
         NavigationSplitView {
-            List(selection: $nav.section) {
-                row(.home)
-                Section("Free Up Space") { row(.videos); row(.similar); row(.clutter); row(.cleanup) }
-                Section("Your Storage") { row(.photos); row(.messages) }
-                Section { row(.history) }
-            }
-            .navigationSplitViewColumnWidth(min: 200, ideal: 232)
-            .safeAreaInset(edge: .bottom) { ScanStatusFooter().padding(DS.Space.m) }
+            Sidebar(selection: $nav.section)
+                .navigationSplitViewColumnWidth(min: 210, ideal: 240)
+                .safeAreaInset(edge: .bottom) { ScanStatusFooter().padding(.horizontal, DS.Space.l).padding(.vertical, DS.Space.m) }
         } detail: {
             switch nav.section ?? .home {
             case .home: HomeView()
@@ -102,10 +97,6 @@ struct MainView: View {
                     .disabled(model.photosScan.isRunning || model.messagesScan.isRunning)
             }
         }
-    }
-
-    private func row(_ item: SidebarItem) -> some View {
-        Label(item.title, systemImage: item.symbol).font(DS.Font.body).tag(item)
     }
 
     private var lastChecked: String {
@@ -178,5 +169,92 @@ struct ScanStatusFooter: View {
         case .idle:
             EmptyView()
         }
+    }
+}
+
+/// The sidebar: quiet icons, a soft selection fill and short fades instead of the stock source
+/// list. Up/down arrows move the selection when the sidebar has focus.
+struct Sidebar: View {
+    @Binding var selection: SidebarItem?
+    @FocusState private var focused: Bool
+
+    private let groups: [(title: String?, items: [SidebarItem])] = [
+        (nil, [.home]),
+        ("Free Up Space", [.videos, .similar, .clutter, .cleanup]),
+        ("Your Storage", [.photos, .messages]),
+        (nil, [.history]),
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(Array(groups.enumerated()), id: \.offset) { index, group in
+                    if let title = group.title {
+                        Text(title)
+                            .font(DS.Font.sidebarSection)
+                            .foregroundStyle(DS.Color.secondaryText)
+                            .padding(.horizontal, DS.Space.m)
+                            .padding(.top, DS.Space.xl)
+                            .padding(.bottom, DS.Space.xs)
+                    } else if index > 0 {
+                        Spacer().frame(height: DS.Space.m)
+                    }
+                    ForEach(group.items) { item in
+                        SidebarRow(item: item, isSelected: selection == item) { selection = item }
+                    }
+                }
+            }
+            .padding(.horizontal, DS.Space.s)
+            .padding(.top, DS.Space.s)
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .focusable()
+        .focusEffectDisabled()
+        .focused($focused)
+        .onMoveCommand { direction in
+            let all = groups.flatMap(\.items)
+            guard let current = selection.flatMap({ all.firstIndex(of: $0) }) else { return }
+            switch direction {
+            case .up: selection = all[max(current - 1, 0)]
+            case .down: selection = all[min(current + 1, all.count - 1)]
+            default: break
+            }
+        }
+    }
+}
+
+private struct SidebarRow: View {
+    let item: SidebarItem
+    let isSelected: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: DS.Space.m) {
+                Image(systemName: item.symbol)
+                    .font(.system(size: 15, weight: .regular))
+                    .foregroundStyle(isSelected ? Color.primary : DS.Color.secondaryText)
+                    .frame(width: 22)
+                Text(item.title)
+                    .font(DS.Font.sidebarRow)
+                    .foregroundStyle(Color.primary)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, DS.Space.m)
+            .frame(height: 34)
+            .background(
+                RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous)
+                    .fill(isSelected ? Color.primary.opacity(0.10) : hovering ? Color.primary.opacity(0.05) : .clear)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.15), value: hovering)
+        .animation(.easeOut(duration: 0.2), value: isSelected)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

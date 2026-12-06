@@ -66,6 +66,9 @@ final class AuditModel {
     /// Apple's Messages-in-iCloud figure, typed in over time (M2).
     var icloudReadings = ICloudReadings.load() { didSet { try? icloudReadings.save() } }
 
+    /// Free iCloud space noted once a day, read from the Mac (no typing).
+    var freeSpaceLog = FreeSpaceLog.load() { didSet { try? freeSpaceLog.save() } }
+
     func addICloudReading(_ gb: Double) {
         icloudReadings.add(gb)
         appleFigures.messagesGB = gb
@@ -107,7 +110,12 @@ final class AuditModel {
     }
 
     func refreshICloudQuota() {
-        Task { if let free = await ICloudQuota.freeBytes() { icloudFreeBytes = free } }
+        Task {
+            if let free = await ICloudQuota.freeBytes() {
+                icloudFreeBytes = free
+                freeSpaceLog.note(free)
+            }
+        }
     }
 
     private func loadContacts() {

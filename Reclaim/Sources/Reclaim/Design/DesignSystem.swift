@@ -36,6 +36,8 @@ enum DS {
         static let bodyStrong = SwiftUI.Font.system(size: 15, weight: .semibold)
         static let label = SwiftUI.Font.system(size: 13)
         static let badge = SwiftUI.Font.system(size: 12, weight: .semibold)
+        static let sidebarRow = SwiftUI.Font.system(size: 14.5, weight: .regular)
+        static let sidebarSection = SwiftUI.Font.system(size: 12.5, weight: .medium)
     }
 
     enum Color {

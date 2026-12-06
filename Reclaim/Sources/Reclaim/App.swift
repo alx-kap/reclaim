@@ -57,8 +57,6 @@ struct ReclaimCommands: Commands {
         CommandGroup(before: .toolbar) {
             Button("Check Again") { model.checkAgain() }
                 .keyboardShortcut("r")
-            Button("Check iCloud…") { nav.showsICloudSheet = true }
-                .keyboardShortcut("i", modifiers: [.command, .shift])
             Picker("Sort Similar Photos By", selection: $similar.sort) {
                 ForEach(SimilarModel.Sort.allCases) { Text($0.rawValue).tag($0) }
             }
