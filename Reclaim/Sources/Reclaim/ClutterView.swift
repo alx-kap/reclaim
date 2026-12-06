@@ -317,15 +317,11 @@ private struct TriageItemView: View {
         }
     }
 
-    /// Space: starts the video, pauses or resumes it, and plays it again from the start once it has ended.
+    /// Space: starts the video, pauses or resumes it, and plays it again once it has ended.
     private func togglePlayback() {
         guard let player else { play(); return }
         guard loading == nil else { return }
-        if player.rate != 0 { player.pause(); return }
-        if let item = player.currentItem, item.duration.isNumeric, player.currentTime() >= item.duration - CMTime(seconds: 0.1, preferredTimescale: 600) {
-            player.seek(to: .zero)
-        }
-        player.play()
+        player.togglePlayback()
     }
 
 }
@@ -486,21 +482,3 @@ private struct AlbumPinSheet: View {
     }
 }
 
-/// AVKit's own player with the standard inline controls (play/pause, scrubber, volume, full
-/// screen); it plays HDR as Photos does.
-struct SystemPlayerView: NSViewRepresentable {
-    let player: AVPlayer
-
-    func makeNSView(context: Context) -> AVPlayerView {
-        let v = AVPlayerView()
-        v.controlsStyle = .inline
-        v.videoGravity = .resizeAspect
-        v.showsFullScreenToggleButton = true
-        v.player = player
-        return v
-    }
-
-    func updateNSView(_ v: AVPlayerView, context: Context) {
-        if v.player !== player { v.player = player }
-    }
-}

@@ -20,11 +20,11 @@ struct MatchCompareSheet: View {
         VStack(spacing: 0) {
             HStack(spacing: 1) {
                 pane(title: "Messages", detail: messagesDetail) {
-                    if isVideo { if let p = mine { PlayerView(player: p) } else { ProgressView() } }
+                    if isVideo { if let p = mine { SystemPlayerView(player: p) } else { ProgressView() } }
                     else { MatchImage(source: .file(attachment.path ?? "")) }
                 }
                 pane(title: "Photos", detail: photosDetail) {
-                    if isVideo, let p = theirs { PlayerView(player: p) }
+                    if isVideo, let p = theirs { SystemPlayerView(player: p) }
                     else { MatchImage(source: .asset(match.assetID)) }
                 }
             }

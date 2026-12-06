@@ -303,3 +303,8 @@ _(macOS 27.2.1, Xcode 27.0, Swift 6.4 — add findings with dates)_
 - `isUtility` finds receipts, labels, serial numbers, photos of screens: 1,569 here (7.1 GB). Looked right on a 24-item sample.
 - Test copies made with `PHAssetCreationRequest` from a screenshot's original keep the screenshot subtype.
 - Deleting a test copy through `TriageRemover` finished in ~2 s with no Photos dialog seen during the 2026-12-05 check (Similar Photos removal showed one in M4). Not yet clear whether Photos skips its confirmation for items the app created itself; check before relying on it.
+
+## Video players (2026-12-05)
+- One video on its own plays in AVKit's `AVPlayerView` (`SystemPlayerView`, inline controls: play/pause, ±15 s, scrubber, PiP, full screen; HDR handled by AVKit): Clutter, the Similar Photos preview, Make Videos Smaller → Play, Messages → In Photos compare. Space is `AVPlayer.togglePlayback()` everywhere (pause, resume, replay from the start after the end).
+- The Make Videos Smaller **Compare** sheet keeps the bare HDR `PlayerView` layer with its own bar: `ComparePlayers` starts both videos on one host-clock tick and seeks them together; per-pane system controls would let the two drift. Its 2×/4× zoom sizes the layer view, which would push AVKit's controls off screen.
+- The single-video Play sheet lost its 2×/4× zoom and frame-step buttons when it moved to AVKit's player (the zoom resized the view, which would push the controls off screen; arrow keys still step frames in AVKit when the player has focus).
