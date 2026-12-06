@@ -34,7 +34,7 @@ struct MessagesView: View {
             }
         }
         .toolbar {
-            ToolbarItem {
+            ToolbarItem(placement: .primaryAction) {
                 Button { showsInspector.toggle() } label: { Label("Details", systemImage: "info.circle") }
                     .keyboardShortcut("i", modifiers: [.command, .option])
                     .help("Show details")

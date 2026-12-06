@@ -84,7 +84,7 @@ struct SimilarPhotosView: View {
             actionBar
         }
         .toolbar {
-            ToolbarItem {
+            ToolbarItem(placement: .primaryAction) {
                 Picker("Sort", selection: $model.sort) {
                     ForEach(SimilarModel.Sort.allCases) { Text($0.rawValue).tag($0) }
                 }
