@@ -24,31 +24,29 @@ struct JobScreen<Controls: View, Content: View, Inspector: View, Actions: View>:
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: DS.Space.section) {
-                    // Controls sit beside the title when there's room, under it when the inspector
-                    // or a narrow window takes the space; the title never wraps.
-                    ViewThatFits(in: .horizontal) {
-                        HStack(alignment: .bottom, spacing: DS.Space.xl) {
-                            titleBlock
-                            Spacer(minLength: DS.Space.l)
-                            controls
-                        }
-                        VStack(alignment: .leading, spacing: DS.Space.l) {
-                            titleBlock
-                            controls
-                        }
+        ScrollView {
+            VStack(alignment: .leading, spacing: DS.Space.section) {
+                // Controls sit beside the title when there's room, under it when the inspector
+                // or a narrow window takes the space; the title never wraps.
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .bottom, spacing: DS.Space.xl) {
+                        titleBlock
+                        Spacer(minLength: DS.Space.l)
+                        controls
                     }
-                    content
+                    VStack(alignment: .leading, spacing: DS.Space.l) {
+                        titleBlock
+                        controls
+                    }
                 }
-                .padding(.horizontal, DS.Space.page)
-                .padding(.top, DS.Space.xxl)
-                .padding(.bottom, DS.Space.xl)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                content
             }
-            PrimaryActionBar { actions }
+            .padding(.horizontal, DS.Space.page)
+            .padding(.top, DS.Space.xxl)
+            .padding(.bottom, DS.Space.xl)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .bottomActionBar { actions }
         .sidePanel(isPresented: showsInspector ?? .constant(false), width: 300) {
             inspector
         }
@@ -77,6 +75,8 @@ extension JobScreen where Inspector == EmptyView {
 
 /// The bar at the bottom of a job: a short summary on the left, the screen's actions on the right.
 struct PrimaryActionBar<Content: View>: View {
+    /// false when the bar floats over a scroll view on macOS 26 (`bottomActionBar`).
+    var background = true
     @ViewBuilder var content: Content
 
     var body: some View {
@@ -86,8 +86,8 @@ struct PrimaryActionBar<Content: View>: View {
             .padding(.trailing, DS.Space.xl)
             .frame(height: 68)
             .frame(maxWidth: .infinity)
-            .background(.bar)
-            .overlay(alignment: .top) { Divider() }
+            .background(background ? AnyShapeStyle(.bar) : AnyShapeStyle(.clear))
+            .overlay(alignment: .top) { if background { Divider() } }
     }
 }
 

@@ -218,8 +218,8 @@ private struct TriageItemView: View {
                     ProgressView().controlSize(.large)
                 } else if isVideo && player == nil {
                     Button { play() } label: {
-                        Image(systemName: "play.fill").font(.system(size: 28)).foregroundStyle(.white)
-                            .frame(width: 72, height: 72).background(.black.opacity(0.5), in: Circle())
+                        Image(systemName: "play.fill").font(.system(size: 28))
+                            .floatingControl(size: 72)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Play")
@@ -374,7 +374,7 @@ struct ClutterReviewSheet: View {
                 }
                 .padding(.horizontal, DS.Space.xl)
             }
-            PrimaryActionBar { bar }
+            .bottomActionBar { bar }
         }
         .frame(minWidth: 860, idealWidth: 1000, minHeight: 600, idealHeight: 760)
         .onAppear { selection = Set(model.deleteIDs); model.refreshAllowed() }

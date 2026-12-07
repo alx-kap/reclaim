@@ -327,8 +327,7 @@ private struct ShotTile: View {
             .overlay(alignment: .topTrailing) {
                 Button(action: onPreview) {
                     Image(systemName: "magnifyingglass").font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(.white).frame(width: 30, height: 30)
-                        .background(.black.opacity(0.55), in: Circle())
+                        .floatingControl(size: 30)
                 }
                 .buttonStyle(.plain)
                 .padding(DS.Space.s)
@@ -476,8 +475,8 @@ private struct ShotPreview: View {
     /// ←/→ are shortcuts on these buttons, so they work whatever has focus (the video controls take it).
     private func stepButton(_ symbol: String, key: KeyEquivalent, disabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 20, weight: .semibold)).foregroundStyle(.white)
-                .frame(width: 44, height: 44).background(.black.opacity(0.45), in: Circle())
+            Image(systemName: symbol).font(.system(size: 20, weight: .semibold))
+                .floatingControl(size: 44)
         }
         .buttonStyle(.plain).padding(DS.Space.m)
         .keyboardShortcut(key, modifiers: [])
