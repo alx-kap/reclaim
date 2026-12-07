@@ -161,7 +161,8 @@ extension View {
     func sidePanel<Panel: View>(isPresented: Binding<Bool>, width: CGFloat = 320,
                                 @ViewBuilder content: () -> Panel) -> some View {
         if #available(macOS 26, *) {
-            inspector(isPresented: isPresented) {
+            // The page may shrink to make room; otherwise the inspector runs past the window.
+            frame(minWidth: 0, maxWidth: .infinity).inspector(isPresented: isPresented) {
                 content().inspectorColumnWidth(min: width - 40, ideal: width, max: width + 120)
             }
         } else {
