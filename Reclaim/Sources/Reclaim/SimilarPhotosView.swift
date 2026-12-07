@@ -62,10 +62,12 @@ struct SimilarPhotosView: View {
                 StatusTag(text: "Test albums only", kind: .pending).fixedSize()
                     .help("For now Reclaim only removes test copies in “\(TestSetGuard.albumTitle)”. You can review everything.")
             }
-            GlassSegmentedPicker("Show", selection: $showsDone.animation(.snappy), options: [
+            // The lists swap without animation: animating 1,800 cards into 27 looked wrong,
+            // and the glass slides first (deferCommit) so rebuilding the list doesn't stall it.
+            GlassSegmentedPicker("Show", selection: $showsDone, options: [
                 (false, "To Review (\(model.toReviewCount.formatted()))"),
                 (true, "Done (\(model.doneCount.formatted()))"),
-            ])
+            ], deferCommit: true)
         } content: {
             ScrollViewReader { proxy in
                 VStack(alignment: .leading, spacing: DS.Space.section) {

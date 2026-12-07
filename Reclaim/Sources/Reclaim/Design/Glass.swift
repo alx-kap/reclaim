@@ -116,15 +116,43 @@ struct GlassSegmentedPicker<Value: Hashable>: View {
     @Binding var selection: Value
     let options: [(value: Value, label: String)]
     var large = false
+    /// For a choice that swaps a lot of content: the thumb slides first and the selection
+    /// changes (without animation) once the slide is mostly done, so rebuilding the content
+    /// doesn't stall the slide.
+    var deferCommit = false
 
     @Environment(\.isEnabled) private var isEnabled
     @Namespace private var thumb
+    /// Where the thumb is while a deferred change is on its way.
+    @State private var pending: Value?
 
-    init(_ title: String, selection: Binding<Value>, options: [(value: Value, label: String)], large: Bool = false) {
+    init(_ title: String, selection: Binding<Value>, options: [(value: Value, label: String)],
+         large: Bool = false, deferCommit: Bool = false) {
         self.title = title
         self._selection = selection
         self.options = options
         self.large = large
+        self.deferCommit = deferCommit
+    }
+
+    private var shown: Value { pending ?? selection }
+
+    private func choose(_ value: Value) {
+        let slide = Animation.spring(response: 0.38, dampingFraction: 0.78)
+        guard deferCommit else {
+            withAnimation(slide) { selection = value }
+            return
+        }
+        withAnimation(slide) { pending = value }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            guard pending == value else { return }
+            var instant = Transaction()
+            instant.disablesAnimations = true
+            withTransaction(instant) {
+                selection = value
+                pending = nil
+            }
+        }
     }
 
     var body: some View {
@@ -148,9 +176,9 @@ struct GlassSegmentedPicker<Value: Hashable>: View {
         let height: CGFloat = large ? 34 : 28
         return HStack(spacing: 0) {
             ForEach(options, id: \.value) { option in
-                let isOn = option.value == selection
+                let isOn = option.value == shown
                 Button {
-                    withAnimation(.spring(response: 0.38, dampingFraction: 0.78)) { selection = option.value }
+                    choose(option.value)
                 } label: {
                     Text(option.label)
                         .font(.system(size: large ? 14 : 13, weight: isOn ? .semibold : .regular))
@@ -173,7 +201,7 @@ struct GlassSegmentedPicker<Value: Hashable>: View {
             Capsule()
                 .fill(.clear)
                 .glassEffect(.regular.interactive(), in: Capsule())
-                .matchedGeometryEffect(id: selection, in: thumb, isSource: false)
+                .matchedGeometryEffect(id: shown, in: thumb, isSource: false)
         }
         .padding(3)
         .background(Color(nsColor: .quaternarySystemFill), in: Capsule())

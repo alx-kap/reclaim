@@ -81,12 +81,13 @@ final class SimilarModel {
 
     func list(confirmed: Bool, kind: SimilarGroup.Kind) -> [ScoredGroup] {
         let xs = reviewable.filter { $0.group.kind == kind && review.isConfirmed($0) == confirmed }
+        // Each key is worked out once per group, not again in every comparison.
         switch sort {
         // By Reclaim's suggested saving, which doesn't change while the person edits marks:
         // sorting by the current marks made a group jump away under the pointer.
-        case .saving: return xs.sorted { (suggestedBytes($0), $0.id) > (suggestedBytes($1), $1.id) }
-        case .newest: return xs.sorted { (date($0), $0.id) > (date($1), $1.id) }
-        case .oldest: return xs.sorted { (date($0), $0.id) < (date($1), $1.id) }
+        case .saving: return xs.map { (suggestedBytes($0), $0) }.sorted { ($0.0, $0.1.id) > ($1.0, $1.1.id) }.map(\.1)
+        case .newest: return xs.map { (date($0), $0) }.sorted { ($0.0, $0.1.id) > ($1.0, $1.1.id) }.map(\.1)
+        case .oldest: return xs.map { (date($0), $0) }.sorted { ($0.0, $0.1.id) < ($1.0, $1.1.id) }.map(\.1)
         }
     }
 
