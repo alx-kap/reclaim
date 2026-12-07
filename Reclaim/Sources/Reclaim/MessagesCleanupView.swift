@@ -121,11 +121,7 @@ private struct CleanupJob: View {
         let chats = Dictionary((model.messages?.conversations ?? []).map { ($0.rowID, $0) }, uniquingKeysWith: { a, _ in a })
         return VStack(alignment: .leading, spacing: DS.Space.m) {
             SectionHeader(title: "Largest in Messages") {
-                Picker("Show", selection: $onlyInPhotos) {
-                    Text("All").tag(false)
-                    Text("In Photos").tag(true)
-                }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
+                GlassSegmentedPicker("Show", selection: $onlyInPhotos, options: [(false, "All"), (true, "In Photos")])
             }
             GroupedRows {
                 LazyVStack(spacing: 0) {

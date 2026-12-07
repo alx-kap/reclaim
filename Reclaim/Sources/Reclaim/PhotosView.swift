@@ -133,9 +133,9 @@ struct AssetTile: View {
                 .overlay(alignment: .bottomLeading) {
                     if asset.mediaKind == .video {
                         Text(duration(asset.duration))
-                            .font(DS.Font.badge).padding(3)
-                            .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 3))
-                            .foregroundStyle(.white).padding(4)
+                            .font(DS.Font.badge).padding(.horizontal, 5).padding(.vertical, 2)
+                            .glassCapsule()
+                            .padding(4)
                     }
                 }
             .overlay(RoundedRectangle(cornerRadius: 6).stroke(isSelected ? Color.accentColor : .clear, lineWidth: 3))

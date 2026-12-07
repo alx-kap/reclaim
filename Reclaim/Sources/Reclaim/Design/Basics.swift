@@ -137,19 +137,44 @@ struct FlowLayout: Layout {
 }
 
 extension View {
-    /// The one prominent action of a screen.
+    /// The one prominent action of a screen. Glass (tinted) on macOS 26.
+    @ViewBuilder
     func primaryAction() -> some View {
-        buttonStyle(.borderedProminent).controlSize(.large)
+        if #available(macOS 26, *) {
+            buttonStyle(.glassProminent).controlSize(.large)
+        } else {
+            buttonStyle(.borderedProminent).controlSize(.large)
+        }
     }
 
     /// A prominent action that deletes something (orange, never the default colour).
+    @ViewBuilder
     func destructiveAction() -> some View {
-        buttonStyle(.borderedProminent).controlSize(.large).tint(DS.Color.destructive)
+        if #available(macOS 26, *) {
+            buttonStyle(.glassProminent).controlSize(.large).tint(DS.Color.destructive)
+        } else {
+            buttonStyle(.borderedProminent).controlSize(.large).tint(DS.Color.destructive)
+        }
     }
 
-    /// Any other button next to a primary action.
+    /// Any other button next to a primary action. Clear glass on macOS 26.
+    @ViewBuilder
     func secondaryAction() -> some View {
-        buttonStyle(.bordered).controlSize(.large)
+        if #available(macOS 26, *) {
+            buttonStyle(.glass).controlSize(.large)
+        } else {
+            buttonStyle(.bordered).controlSize(.large)
+        }
+    }
+
+    /// A small button inside a panel or row (regular size). Clear glass on macOS 26.
+    @ViewBuilder
+    func inlineAction() -> some View {
+        if #available(macOS 26, *) {
+            buttonStyle(.glass)
+        } else {
+            buttonStyle(.bordered)
+        }
     }
 }
 

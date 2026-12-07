@@ -66,12 +66,7 @@ struct SaveAttachmentsSheet: View {
         let xs = items
         let local = xs.filter(\.attachment.isOnDisk)
         return VStack(alignment: .leading, spacing: 16) {
-            Picker("Attachments", selection: $scope) {
-                Text("Not in Photos").tag(Scope.notInPhotos)
-                Text("All").tag(Scope.all)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
+            GlassSegmentedPicker("Attachments", selection: $scope, options: [(.notInPhotos, "Not in Photos"), (.all, "All")])
             LabeledContent("To save", value: "\(local.count.formatted()) items · \(bytes(local.reduce(0) { $0 + $1.attachment.bytes }))")
                 .monospacedDigit()
             if local.count < xs.count {

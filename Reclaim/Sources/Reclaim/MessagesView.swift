@@ -111,11 +111,7 @@ struct KeepMessagesCard: View {
                                       inPhotos: Set(model.photoMatches.keys))
         let hasDays = !(model.messages?.messageDayCounts.isEmpty ?? true)
         return VStack(alignment: .leading, spacing: 10) {
-            Picker("Keep messages for", selection: $period) {
-                ForEach(KeepMessages.Period.allCases) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .frame(maxWidth: 260)
+            GlassSegmentedPicker("Keep messages for", selection: $period) { $0.title }
             Grid(alignment: .leading, horizontalSpacing: DS.Space.l, verticalSpacing: 6) {
                 GridRow { Text("Would remove"); Text("\(DS.size(e.bytes)) · \(e.attachments.formatted()) attachments") }
                 GridRow { Text("Texts"); Text(hasDays ? e.messages.formatted() : "—") }
@@ -298,14 +294,10 @@ struct ConversationDetail: View {
                     ForEach(t.suggestions, id: \.kind) { SuggestionRow(suggestion: $0, chat: chat) }
                 }
                 Button("Save Attachments…", systemImage: "square.and.arrow.down") { saving = true }
+                    .inlineAction()
                     .padding(.top, 4)
                     .help("To delete, open this conversation in Messages → Info → Photos or Files.")
-                Picker("Show", selection: $list) {
-                    Text("Largest").tag(ListKind.largest)
-                    Text("In Photos").tag(ListKind.inPhotos)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
+                GlassSegmentedPicker("Show", selection: $list, options: [(.largest, "Largest"), (.inPhotos, "In Photos")])
                 .padding(.top, 6)
                 .disabled(model.inPhotosByChat[chat.rowID] == nil)
                 ForEach(Array(shown), id: \.rowID) { a in

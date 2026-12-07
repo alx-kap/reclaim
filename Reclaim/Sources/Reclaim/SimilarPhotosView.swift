@@ -62,11 +62,10 @@ struct SimilarPhotosView: View {
                 StatusTag(text: "Test albums only", kind: .pending).fixedSize()
                     .help("For now Reclaim only removes test copies in “\(TestSetGuard.albumTitle)”. You can review everything.")
             }
-            Picker("Show", selection: $showsDone.animation(.snappy)) {
-                Text("To Review (\(model.toReviewCount.formatted()))").tag(false)
-                Text("Done (\(model.doneCount.formatted()))").tag(true)
-            }
-            .pickerStyle(.segmented).labelsHidden().fixedSize()
+            GlassSegmentedPicker("Show", selection: $showsDone.animation(.snappy), options: [
+                (false, "To Review (\(model.toReviewCount.formatted()))"),
+                (true, "Done (\(model.doneCount.formatted()))"),
+            ])
         } content: {
             ScrollViewReader { proxy in
                 VStack(alignment: .leading, spacing: DS.Space.section) {
@@ -352,9 +351,8 @@ private struct ShotTile: View {
             Text(isKept ? "Keep" : "Remove")
         }
         .font(.system(size: 13, weight: .semibold))
-        .foregroundStyle(.white)
         .padding(.horizontal, 8).padding(.vertical, 4)
-        .background(isKept ? Color.accentColor : Color.black.opacity(0.6), in: Capsule())
+        .glassCapsule(tint: isKept ? .accentColor : nil, fallback: .black.opacity(0.6))
         .fixedSize()
     }
 
@@ -418,9 +416,9 @@ private struct ShotPreview: View {
             }
             .overlay(alignment: .topLeading) {
                 Label(kept ? "Keep" : "Remove", systemImage: kept ? "checkmark" : "trash")
-                    .font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
+                    .font(.system(size: 15, weight: .semibold))
                     .padding(.horizontal, 10).padding(.vertical, 5)
-                    .background(kept ? Color.accentColor : Color.black.opacity(0.6), in: Capsule())
+                    .glassCapsule(tint: kept ? .accentColor : nil, fallback: .black.opacity(0.6))
                     .padding(DS.Space.m)
             }
             .overlay(alignment: .leading) { stepButton("chevron.left", key: .leftArrow, disabled: index == 0) { step(-1) } }

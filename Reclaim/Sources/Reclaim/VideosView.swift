@@ -69,10 +69,7 @@ struct VideosView: View {
                     .help("Reclaim only changes test copies in “\(TestSetGuard.albumTitle)” and up to \(TestSetGuard.trialLimit) videos you put in “\(TestSetGuard.trialAlbumTitle)”.")
             }
             Text("Quality").font(DS.Font.body).foregroundStyle(DS.Color.secondaryText).fixedSize()
-            Picker("Quality", selection: $model.defaultPreset.animation(.snappy)) {
-                ForEach(ReencodeProfile.Preset.allCases) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.segmented).labelsHidden().fixedSize().controlSize(.large)
+            GlassSegmentedPicker("Quality", selection: $model.defaultPreset.animation(.snappy), large: true) { $0.title }
         }
     }
 
@@ -411,8 +408,8 @@ struct Thumbnail: View {
                     Text(ReclaimFormat.duration(duration))
                         .font(DS.Font.badge.monospacedDigit())
                         .padding(.horizontal, 6).padding(.vertical, 2)
-                        .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 5))
-                        .foregroundStyle(.white).padding(6)
+                        .glassCapsule()
+                        .padding(6)
                 }
             }
             .animation(.easeOut(duration: 0.25), value: image != nil)

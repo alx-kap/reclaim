@@ -81,11 +81,10 @@ struct MainView: View {
                 case .history: HistoryView()
                 }
             }
-            // A short fade between screens instead of a hard cut.
+            // Screens switch instantly, as in System Settings and Finder. (A crossfade showed
+            // both pages, toolbar items and all, overlapping mid-switch.)
             .id(nav.section)
-            .transition(.opacity)
         }
-        .animation(.easeOut(duration: 0.18), value: nav.section)
         .onAppear {
             model.start()
             videos.refresh()

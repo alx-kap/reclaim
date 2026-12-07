@@ -278,8 +278,7 @@ private struct TriageItemView: View {
                     }
                     .font(.system(size: 13, weight: .medium))
                     .padding(.horizontal, 10).padding(.vertical, 5)
-                    .foregroundStyle(isIn ? .white : .primary)
-                    .background(isIn ? Color.accentColor : DS.Color.fill, in: Capsule())
+                    .glassCapsule(tint: isIn ? .accentColor : nil, interactive: true, fallback: DS.Color.fill, fallbackText: .primary)
                 }
                 .buttonStyle(.plain)
                 .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: [])
