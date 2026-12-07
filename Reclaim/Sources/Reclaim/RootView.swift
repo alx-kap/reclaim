@@ -86,7 +86,6 @@ struct MainView: View {
             .transition(.opacity)
         }
         .animation(.easeOut(duration: 0.18), value: nav.section)
-        .navigationTitle("")
         .onAppear {
             model.start()
             videos.refresh()

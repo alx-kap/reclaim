@@ -48,12 +48,13 @@ struct PhotosView: View {
             }
         }
         .onChange(of: focus) { if focus != nil { showsInspector = true } }
+        .navigationTitle("Photos")
     }
 
     private func content(_ b: PhotosBreakdown) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 36) {
-                StorageHeader(title: "Photos", value: DS.size(b.total.bytes),
+                StorageHeader(value: DS.size(b.total.bytes),
                               label: "in \(b.total.count.formatted()) items · \(DS.size(b.total.bytes - b.localBytes)) only in iCloud")
                 StorageBar(segments: segments(b))
                 ViewThatFits(in: .horizontal) {

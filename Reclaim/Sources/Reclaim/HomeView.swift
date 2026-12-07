@@ -96,6 +96,7 @@ struct HomeView: View {
             .frame(maxWidth: 860, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .navigationTitle("Home")
     }
 }
 

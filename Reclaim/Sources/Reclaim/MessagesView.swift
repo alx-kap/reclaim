@@ -41,13 +41,14 @@ struct MessagesView: View {
             }
         }
         .onChange(of: selectedChat) { if selectedChat != nil { showsInspector = true } }
+        .navigationTitle("Messages")
     }
 
     private func content(_ b: MessagesBreakdown) -> some View {
         let video = b.byKind[.video]?.bytes ?? 0, image = b.byKind[.image]?.bytes ?? 0
         return VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: DS.Space.xl) {
-                StorageHeader(title: "Messages", value: DS.size(b.total.bytes), label: headerLabel(b))
+                StorageHeader(value: DS.size(b.total.bytes), label: headerLabel(b))
                 StorageBar(segments: [
                     .init(label: "Videos", bytes: video, color: DS.Color.photos),
                     .init(label: "Photos", bytes: image, color: DS.Color.messages),

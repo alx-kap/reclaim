@@ -282,9 +282,9 @@ private struct GroupCard: View {
             }
         }
         .padding(20)
-        .background(DS.Color.groupBackground, in: RoundedRectangle(cornerRadius: DS.Radius.group))
+        .cardBackground()
         .overlay {
-            RoundedRectangle(cornerRadius: DS.Radius.group)
+            RoundedRectangle(cornerRadius: DS.Radius.group, style: .continuous)
                 .strokeBorder(Color.accentColor.opacity(isFocused ? 0.8 : 0), lineWidth: 2)
         }
         .accessibilityElement(children: .contain)

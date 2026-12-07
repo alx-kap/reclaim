@@ -10,6 +10,12 @@ extension View {
         modifier(FloatingControl(size: size))
     }
 
+    /// A group of rows or a card on the page. macOS 26: a soft fill with continuous corners,
+    /// like System Settings' sections. Before: the window colour with a hairline border.
+    func cardBackground() -> some View {
+        modifier(CardBackground())
+    }
+
     /// The screen's action bar at the bottom of a scroll view. On macOS 26 the page scrolls
     /// under it with the system's edge effect; before, it's the solid bar with a divider.
     func bottomActionBar<Bar: View>(@ViewBuilder _ bar: () -> Bar) -> some View {
@@ -31,6 +37,22 @@ private struct FloatingControl: ViewModifier {
                 .foregroundStyle(.white)
                 .frame(width: size, height: size)
                 .background(.black.opacity(0.5), in: Circle())
+        }
+    }
+}
+
+private struct CardBackground: ViewModifier {
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: DS.Radius.group, style: .continuous)
+        if #available(macOS 26, *) {
+            content
+                .background(Color(nsColor: .quaternarySystemFill))
+                .clipShape(shape)
+        } else {
+            content
+                .background(DS.Color.groupBackground)
+                .clipShape(shape)
+                .overlay { shape.strokeBorder(DS.Color.separator) }
         }
     }
 }

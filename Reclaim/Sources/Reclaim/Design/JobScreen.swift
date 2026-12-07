@@ -16,11 +16,8 @@ struct JobScreen<Controls: View, Content: View, Inspector: View, Actions: View>:
     @ViewBuilder var actions: Actions
 
     private var titleBlock: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(DS.Font.title).lineLimit(1).accessibilityAddTraits(.isHeader)
-            HeroNumber(value: heroValue, label: heroLabel, style: .inline, tint: heroTint)
-        }
-        .fixedSize()
+        HeroNumber(value: heroValue, label: heroLabel, style: .inline, tint: heroTint)
+            .fixedSize()
     }
 
     var body: some View {
@@ -47,6 +44,7 @@ struct JobScreen<Controls: View, Content: View, Inspector: View, Actions: View>:
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .bottomActionBar { actions }
+        .navigationTitle(title)
         .sidePanel(isPresented: showsInspector ?? .constant(false), width: 300) {
             inspector
         }

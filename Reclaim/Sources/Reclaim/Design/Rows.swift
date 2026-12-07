@@ -1,14 +1,12 @@
 import SwiftUI
 
-/// Rows in one rounded, outlined box, like System Settings. Put `GroupDivider()` between rows.
+/// Rows in one rounded box, like System Settings. Put `GroupDivider()` between rows.
 struct GroupedRows<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
         VStack(spacing: 0) { content }
-            .background(DS.Color.groupBackground)
-            .clipShape(RoundedRectangle(cornerRadius: DS.Radius.group))
-            .overlay { RoundedRectangle(cornerRadius: DS.Radius.group).strokeBorder(DS.Color.separator) }
+            .cardBackground()
     }
 }
 
