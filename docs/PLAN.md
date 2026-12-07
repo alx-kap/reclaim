@@ -52,7 +52,7 @@ _Created 2026-12-03 from the planning conversation and competitor research (`doc
 - [ ] M6 — Photo conversions (Live → still, RAW → HEIC, JPEG → HEIC). **Tabled 2026-12-05 (author):** Live → still ≈ 33 GB (8,953 photos, loses the motion), JPEG → HEIC ≈ 1.8 GB, RAW → HEIC ≈ 0.09 GB; not worth it now
 - [ ] M7 — Archive to external drive. **Tabled 2026-12-05 (author)**
 - [ ] M8 — iCloud quota helpers (Shared Album audit, whole-quota checklist). **Tabled 2026-12-05 (author)**
-- [ ] M9 — Public release
+- [ ] M9 — Public release (started 2026-12-07 on `m9-release`: guard lifted in release builds, `release.sh`, README, PRIVACY, AGENTS.md, `site/` + Pages workflow; left: screenshots, GitHub repo, first release)
 
 M2 and M3 were swapped after the M1 audit (2026-12-03): video re-encode is the largest lever (~231 GB of 431 GB Photos) and deletes nothing; Messages levers (86 GB large videos, 121 GB older than a year) all need the user to delete in Messages.
 
@@ -93,6 +93,7 @@ _Append one line per work session: date, what was done, what's next, open questi
 - 2026-12-05 — UI polish (branches `ui-polish`, `ui-polish-2`, merged into `main`). Sidebar rebuilt (quiet icons, soft selection, hover/selection fades, arrow keys; no ScrollView, whose hit areas sat ~52 pt off the drawn rows). The system `.inspector` had the same offset, so Messages, Photos and the job screens use our own `sidePanel` (slides in; fixed width; content shrinks beside it). Every page shares one left edge; screens crossfade; toolbar title blanked and buttons pinned right. **iCloud is automatic (author: no manual entry):** Home's card infers the plan from free space (`brctl quota`) plus measured Photos and Messages, used = plan − free (`ICloudUsage`; this Mac: 2 TB, ~839 GB used, 1.16 TB free); `FreeSpaceLog` notes free space daily and replaces typed Messages readings in Clean Up Messages step 3 and History; the Check iCloud sheet and menu item are gone (Settings still has the old figures form). Checked in the app: sidebar and panel hit areas, Home, Make Videos Smaller, Messages in Photos. Not checked: Photos and job-screen panels. 130 tests. Next: spacing on the content screens.
 - 2026-12-05 — UI polish 3 (`ui-polish-3`, merged into `main`): nothing the app shows is below the 13 pt label size any more (chart axes, captions, badges, avatar initials were 10–12 pt); the year chart's first bar reads "<’17" instead of a clipped "Earlier". Page spacing on Photos, Messages, Clutter and Similar Photos was looked at and left as is. Checked in the app: Photos. Not checked: the other screens after the font change, History's chart. 130 tests.
 - 2026-12-05 — Cleanup (`ui-cleanup`): side panels checked in the app on Photos and Make Videos Smaller (Details button, slide-in, content shrinks beside it). Manual iCloud entry removed everywhere: Settings iCloud tab, `CheckICloudSheet`, `AppleFigures`, `ICloudReadings` (and its tests) gone; History's "Waiting for iCloud" now follows the free-space gain. 128 tests. Not checked: panel on Similar Photos with a selected video, sidebar arrow keys, welcome screen.
+- 2026-12-07 — M9 started on `m9-release`: `TestSetGuard.isLifted` (true only with `RECLAIM_RELEASE`, set by `build.sh --release` / `release.sh`); Shrink Videos gets a whole-library scope (videos above 720p); "Test albums only" tags hidden in release builds. `release.sh` builds a universal ad-hoc zip into ~/Library/Caches/Reclaim/dist (built and verified: arm64 + x86_64). README rewritten for what's built, PRIVACY.md, AGENTS.md, `site/index.html` + `.github/workflows/pages.yml`. 129 tests. Not checked: the release build in the app on the real library. Next: the author tries the release build (Time Machine first), screenshots, creating the GitHub repo and the first release (author's call).
 ---
 
 ## 1. Why this exists
@@ -223,6 +224,8 @@ Apple shows iCloud usage per app but gives almost no tools to reduce it, which n
 3. Before/after tracker from the user-entered Apple figures, with history.
 
 ### M9 — Public release
+**Decided 2026-12-07:** the guard is lifted in release builds only (`-D RECLAIM_RELEASE` from `release.sh`; dev builds stay on the test albums); ad-hoc signed like DiskTree, not notarized. Shrink Videos in release builds lists every video above 720p in the library.
+
 README with screenshots, GitHub Pages site (`docs/` is used for project docs — put the site in `site/` or a `gh-pages` branch), `release.sh` (universal build + zip, like DiskTree), AGENTS.md install instructions, privacy statement. Decide on notarization (needs a paid Apple Developer account; otherwise ship ad-hoc signed like DiskTree and document the Gatekeeper step).
 
 ---

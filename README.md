@@ -1,25 +1,55 @@
 # Reclaim
 
-A free, open-source Mac app that helps you get your iCloud storage back — without just telling you to delete everything.
+A free, open-source Mac app that helps you get your iCloud storage back, without just telling you to delete everything.
 
-Apple shows you *that* Photos and Messages are using hundreds of gigabytes, but not *where* or *what to do about it*. Reclaim shows exactly where the space goes and gives you safe ways to recover it:
+Apple shows you *that* Photos and Messages use hundreds of gigabytes, but not *where* or *what to do about it*. Reclaim shows where the space goes and gives you safe ways to recover it:
 
-- **See where it goes** — your photo library by type, year and size; Messages attachments by conversation.
-- **Shrink without deleting** — re-encode oversized videos, convert old JPEG/RAW to HEIC, turn Live Photos into stills, keeping dates, locations, favorites and albums.
-- **Pick the best shot** — groups bursts and near-identical photos, picks the keeper and tells you why.
-- **Clean up Messages** — finds the conversations using the most space and the attachments you already have in your photo library, and helps you archive the rest before deleting.
-- **Archive** — move old originals to an external drive, verified, then remove them from iCloud.
+- **Make Videos Smaller.** Re-encodes large 4K and 1080p videos to HEVC at a quality you pick, after you compare a sample. The new copy keeps the date, location, favorite and albums. Reclaim checks the copy before it removes the original, which goes to Recently Deleted.
+- **Similar Photos.** Groups bursts and near-identical shots, suggests the one to keep and says why. Favorites and albums move to the photo you keep.
+- **Clutter.** Screenshots, screen recordings, documents and receipts, and blurry or accidental shots, to go through by keyboard: keep, delete or file into an album.
+- **Messages in Photos.** Finds the Messages attachments you already have in your photo library, so you can delete them from Messages knowing you won't lose them.
+- **Where it goes.** Your photo library by type, year and size; Messages attachments by conversation; your iCloud space over time.
 
-Nothing is changed or deleted without your confirmation. Everything runs on your Mac.
+Nothing is changed or deleted without your confirmation, followed by Apple's own. Everything runs on your Mac. See [PRIVACY.md](PRIVACY.md).
 
-> Status: early development. See [docs/PLAN.md](docs/PLAN.md).
+## Install
+Requires macOS 15 or later, on Apple silicon or Intel.
+
+1. Download `Reclaim.zip` from the [latest release](https://github.com/alx-kap/Reclaim/releases/latest) and unzip it.
+2. Move `Reclaim.app` to Applications.
+3. Open it. Reclaim is free and not notarized by Apple, so macOS blocks it the first time. Open **System Settings → Privacy & Security**, scroll down to the message about Reclaim and click **Open Anyway**.
+
+Or, in Terminal:
+```bash
+curl -L -o /tmp/Reclaim.zip https://github.com/alx-kap/Reclaim/releases/latest/download/Reclaim.zip
+unzip -q -o /tmp/Reclaim.zip -d /Applications
+xattr -dr com.apple.quarantine /Applications/Reclaim.app
+open /Applications/Reclaim.app
+```
+
+### Permissions
+- **Photos** (asked on first launch): to measure your library and, when you confirm, to make the changes you chose.
+- **Full Disk Access** (optional, for Messages): macOS keeps Messages data in a protected folder. Turn on Reclaim in **System Settings → Privacy & Security → Full Disk Access**, then reopen it. Reclaim only reads a copy of the Messages database; it never changes Messages.
+- **Contacts** (optional): shows names instead of phone numbers in the Messages breakdown.
+
+After an update you may have to turn Full Disk Access on again: macOS ties it to the app's signature.
+
+## What Reclaim won't do
+- Change or delete anything in Messages. Deleting attachments only frees iCloud space when it happens in Messages or in System Settings → General → Storage → Messages, so Reclaim shows you what's safe and you delete it there.
+- Re-encode slow motion, Cinematic, spatial or edited videos, videos in shared albums, or videos at 720p or lower.
+- Pre-select favorites or anything in your own albums. They are offered; you choose.
+
+## Before you start
+Make a Time Machine backup. Removed items stay in Photos' Recently Deleted album for 30 days, but a backup is the real safety net.
 
 ## Build from source
-Requires macOS 15+ and Xcode (or the Swift toolchain).
+Requires macOS 15+ and Xcode 16 or the Swift 6 toolchain. No third-party dependencies.
 ```bash
-cd Reclaim && ./build.sh
+git clone https://github.com/alx-kap/Reclaim.git
+cd Reclaim/Reclaim && ./build.sh
 open ~/Library/Caches/Reclaim/build/Reclaim.app
 ```
+Builds from `build.sh` are development builds: they only change test copies in an album named "Reclaim Test" (see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)). `./release.sh` makes the public build that works on your whole library.
 
 ## License
 MIT
