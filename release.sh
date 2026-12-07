@@ -4,6 +4,8 @@
 # Output goes to ~/Library/Caches/Reclaim/dist, never into this repo (it lives in iCloud Drive).
 set -euo pipefail
 cd "$(dirname "$0")"
+# RECLAIM_SIGN_ID="Reclaim Dev" ./release.sh signs a local copy that keeps its permissions
+# across rebuilds; publish only zips built without it (ad-hoc).
 Reclaim/build.sh --universal --release
 APP=~/Library/Caches/Reclaim/release/Reclaim.app
 DIST=~/Library/Caches/Reclaim/dist

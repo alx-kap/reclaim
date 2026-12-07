@@ -23,18 +23,16 @@ struct VideoDetail: View {
     var body: some View {
         let status = model.status(of: video.id)
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 12) {
                 Thumbnail(id: video.id, pixels: 800)
                     .clipShape(RoundedRectangle(cornerRadius: DS.Radius.tile))
                     .aspectRatio(CGFloat(max(video.pixelWidth, 1)) / CGFloat(max(video.pixelHeight, 1)), contentMode: .fit)
                     .frame(maxHeight: 260)
                     .frame(maxWidth: .infinity)
 
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(video.creationDate?.formatted(date: .long, time: .shortened) ?? video.filename).font(DS.Font.headline)
-                    Text("\(video.resolution.rawValue) · \(video.pixelWidth) × \(video.pixelHeight) · \(duration(video.duration)) · \(DS.size(video.bytes))")
-                        .font(DS.Font.body).foregroundStyle(DS.Color.secondaryText)
-                }
+                Text(DS.size(video.bytes)).font(.system(size: 28, weight: .bold))
+                if let d = video.creationDate { LabeledContent("Date", value: d.formatted(date: .long, time: .shortened)) }
+                LabeledContent("Video", value: "\(video.resolution.rawValue) · \(duration(video.duration))")
 
                 if let why = video.excludedBecause, model.shrunk[video.id] == nil {
                     Label(why, systemImage: "info.circle").font(DS.Font.body).foregroundStyle(DS.Color.secondaryText)
@@ -56,19 +54,18 @@ struct VideoDetail: View {
                     if case .failed(let e) = model.playback[video.id] {
                         Label("Couldn't load: \(e)", systemImage: "exclamationmark.triangle").font(DS.Font.label).foregroundStyle(.orange)
                     }
-                    StepList(current: .done(saved: saved))
                 } else {
                     if case .ready = status { readyActions }
                     quality(status)
                     preview
-                    Divider()
-                    Text("What Happens").font(DS.Font.headline)
-                    StepList(current: status, totalBytes: video.bytes)
-                    Divider()
-                    kept
+                    if !status.isIdle {
+                        Divider()
+                        StepList(current: status, totalBytes: video.bytes)
+                    }
                 }
             }
-            .padding(16)
+            .font(DS.Font.body)
+            .padding()
         }
         .sheet(isPresented: $comparing) {
             if case .ready(let r, let p) = model.previews[video.id] {
@@ -130,7 +127,7 @@ struct VideoDetail: View {
     @ViewBuilder
     private func quality(_ status: VideosModel.Status) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Quality for This Video").font(DS.Font.headline)
+            Text("Quality").font(DS.Font.headline).padding(.top, 6)
             Picker("Quality", selection: Binding(
                 get: { model.overrides[video.id] ?? model.defaultPreset },
                 set: { model.overrides[video.id] = $0 == model.defaultPreset ? nil : $0 })) {
@@ -139,9 +136,8 @@ struct VideoDetail: View {
             .pickerStyle(.segmented).labelsHidden()
             .disabled(!status.isStartable)
             if let est = model.after(video) {
-                Text(model.isMeasured(video) ? "\(DS.size(est)) after · saves \(DS.size(video.bytes - est))"
-                                             : "About \(DS.size(est)) after · saves \(DS.size(video.bytes - est))")
-                    .font(DS.Font.body).foregroundStyle(DS.Color.secondaryText)
+                LabeledContent("Saves", value: (model.isMeasured(video) ? "" : "about ") + DS.size(video.bytes - est))
+                    .foregroundStyle(DS.Color.freed)
                     .contentTransition(.numericText())
                     .animation(.snappy, value: est)
             }
@@ -198,25 +194,6 @@ struct VideoDetail: View {
     private func verdict(_ ssim: Double) -> String {
         ssim >= 0.97 ? "hard to tell apart" : ssim >= 0.94 ? "very close to the original" : "differences may be visible"
     }
-
-    private var kept: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Kept on the New Copy").font(DS.Font.headline)
-                .help("Not carried: People names, captions, Memories. Edited videos are never touched.")
-            ForEach(keptItems, id: \.self) { item in
-                Label(item, systemImage: "checkmark").font(DS.Font.body)
-            }
-        }
-    }
-
-    private var keptItems: [String] {
-        var items = ["Date and time", "Sound, untouched"]
-        if video.hasLocation { items.append("Location") }
-        if video.isFavorite { items.append("Favorite") }
-        if video.albumCount > 0 { items.append("Albums (\(video.albumCount))") }
-        items.append("HDR and Dolby Vision")
-        return items
-    }
 }
 
 // MARK: - Steps
@@ -229,16 +206,15 @@ struct StepList: View {
     private struct Step: Identifiable {
         let id: Int
         let title: String
-        let detail: String
     }
 
     private let steps: [Step] = [
-        .init(id: 0, title: "Download the original", detail: "From iCloud, into a temporary folder"),
-        .init(id: 1, title: "Re-encode", detail: "HEVC on this Mac’s media engine"),
-        .init(id: 2, title: "Check the new file", detail: "Plays, same length, date and location, quality"),
-        .init(id: 3, title: "Add to Photos", detail: "Same date, location, favorite and albums"),
-        .init(id: 4, title: "Verify in Photos", detail: "Compared with the original"),
-        .init(id: 5, title: "Remove the original", detail: "After you review · Recently Deleted for 30 days"),
+        .init(id: 0, title: "Download"),
+        .init(id: 1, title: "Re-encode"),
+        .init(id: 2, title: "Check the new file"),
+        .init(id: 3, title: "Add to Photos"),
+        .init(id: 4, title: "Verify"),
+        .init(id: 5, title: "Remove the original"),
     ]
 
     private var position: (index: Int, fraction: Double?, active: Bool) {
@@ -269,13 +245,15 @@ struct StepList: View {
                         icon(step.id, pos).frame(width: 18, height: 18)
                         if step.id < steps.count - 1 {
                             Rectangle().fill(step.id < pos.index ? Color.green : Color.secondary.opacity(0.25))
-                                .frame(width: 2, height: 22)
+                                .frame(width: 2, height: 10)
                         }
                     }
                     VStack(alignment: .leading, spacing: 1) {
                         Text(step.title).font(.callout.weight(step.id == pos.index ? .semibold : .regular))
                             .foregroundStyle(step.id <= pos.index || pos.index < 0 ? .primary : .secondary)
-                        Text(detail(step)).font(DS.Font.label).foregroundStyle(.secondary).monospacedDigit()
+                        if let detail = detail(step) {
+                            Text(detail).font(DS.Font.label).foregroundStyle(.secondary).monospacedDigit()
+                        }
                     }
                 }
             }
@@ -291,12 +269,10 @@ struct StepList: View {
         .animation(.snappy, value: pos.index)
     }
 
-    /// While downloading, the download step shows how far it got.
-    private func detail(_ step: Step) -> String {
-        if step.id == 0, case .working(.downloading, let f?) = current, totalBytes > 0 {
-            return "\(DS.size(Int64(Double(totalBytes) * f))) of \(DS.size(totalBytes)) from iCloud"
-        }
-        return step.detail
+    /// Only the download step has a detail line, while it runs: how far it got.
+    private func detail(_ step: Step) -> String? {
+        guard step.id == 0, case .working(.downloading, let f?) = current, totalBytes > 0 else { return nil }
+        return "\(DS.size(Int64(Double(totalBytes) * f))) of \(DS.size(totalBytes))"
     }
 
     @ViewBuilder

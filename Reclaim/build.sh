@@ -2,8 +2,9 @@
 # Builds Reclaim.app (dev build) into ~/Library/Caches/Reclaim/build.
 #   --universal  Apple silicon + Intel.
 #   --release    Public release build (used by ../release.sh): compiled with RECLAIM_RELEASE,
-#                which lifts TestSetGuard so Reclaim works on the whole library, always
-#                ad-hoc signed, into ~/Library/Caches/Reclaim/release. Dev builds never set it.
+#                which lifts TestSetGuard so Reclaim works on the whole library, into
+#                ~/Library/Caches/Reclaim/release. Ad-hoc signed unless RECLAIM_SIGN_ID is set
+#                (the author's own copy: keeps permissions across rebuilds). Dev builds never set it.
 #
 # Signing: macOS privacy permissions (Photos, Full Disk Access, Contacts) are tied to the
 # app's code signature. An ad-hoc signature changes on every build, so macOS forgets those
@@ -45,7 +46,6 @@ cp Support/Info.plist "$APP/Contents/"
 xattr -cr "$APP"
 
 SIGN_ID="${RECLAIM_SIGN_ID:-}"
-(( RELEASE )) && SIGN_ID=""
 if (( ! RELEASE )) && [[ -z "$SIGN_ID" ]] && security find-identity -p codesigning 2>/dev/null | grep -q '"Reclaim Dev"'; then
   SIGN_ID="Reclaim Dev"
 fi
