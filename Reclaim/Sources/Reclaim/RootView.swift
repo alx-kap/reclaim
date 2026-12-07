@@ -6,15 +6,63 @@ struct RootView: View {
     @Environment(AuditModel.self) private var model
     /// `--welcome` shows the welcome screen once more (for checking it); Continue then goes on as on a first run.
     @State private var forceWelcome = CommandLine.arguments.contains("--welcome")
+    /// Decided once when the window appears; after that only Continue leaves the welcome screen,
+    /// so allowing Photos doesn't jump past Messages and Contacts. Losing Photos brings it back.
+    @State private var showsWelcome: Bool?
+    @State private var arrivedFromWelcome = false
+    /// The welcome screen stays on top for a moment after Continue, while the main window lays out.
+    @State private var welcomeCovers = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// The welcome screen stays until Photos is allowed: without it nearly every screen is empty.
+    private var needsWelcome: Bool { forceWelcome || !model.onboardingDone || !model.hasPhotosAccess }
 
     var body: some View {
-        // The welcome screen stays until Photos is allowed: without it nearly every screen is empty.
-        if model.onboardingDone && model.hasPhotosAccess && !forceWelcome {
-            MainView()
-        } else {
-            OnboardingView(onContinue: { forceWelcome = false })
+        let welcome = showsWelcome ?? needsWelcome
+        ZStack {
+            // The main window is built at once (not inside an animation, which would animate its
+            // first layout: the sidebar settling, content sliding), then revealed from under the
+            // welcome screen as that fades. Home's sections ease in meanwhile.
+            if !welcome {
+                MainView()
+                    .environment(\.homeEntrance, arrivedFromWelcome)
+            }
+            if welcome || welcomeCovers {
+                OnboardingView(onContinue: continueToApp)
+                    .background(.background)
+                    .transition(reduceMotion ? .opacity : .welcomeExit)
+                    .zIndex(1)
+            }
+        }
+        .onAppear { if showsWelcome == nil { showsWelcome = needsWelcome } }
+        .onChange(of: model.hasPhotosAccess) { if !model.hasPhotosAccess { showsWelcome = true } }
+    }
+
+    private func continueToApp() {
+        arrivedFromWelcome = true
+        welcomeCovers = true
+        forceWelcome = false
+        showsWelcome = false
+        Task {
+            try? await Task.sleep(for: .milliseconds(60))
+            withAnimation(.easeIn(duration: 0.3)) { welcomeCovers = false }
+            // Later visits to Home show it at once.
+            try? await Task.sleep(for: .seconds(2))
+            arrivedFromWelcome = false
         }
     }
+}
+
+private extension AnyTransition {
+    /// The welcome screen lifts slightly toward the viewer as it fades.
+    static var welcomeExit: AnyTransition {
+        .asymmetric(insertion: .opacity, removal: .opacity.combined(with: .scale(scale: 1.03)))
+    }
+}
+
+extension EnvironmentValues {
+    /// Home eases its sections in (set when arriving from the welcome screen).
+    @Entry var homeEntrance = false
 }
 
 /// Sidebar destinations (docs/UI-OVERHAUL.md §3). Jobs first, then the storage views.

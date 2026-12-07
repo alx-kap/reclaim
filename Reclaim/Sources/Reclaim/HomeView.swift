@@ -58,24 +58,34 @@ struct HomeView: View {
         model.photosScan.isRunning || model.messagesScan.isRunning || model.matchScan.isRunning
     }
 
+    @Environment(\.homeEntrance) private var entrance
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// False until Home appears when arriving from the welcome screen, so its sections ease in.
+    @State private var appeared = false
+
     var body: some View {
         let jobs = jobs
         let total = jobs.map(\.bytes).reduce(0, +)
         ScrollView {
             VStack(alignment: .leading, spacing: 40) {
                 ICloudSection()
+                    .entrance(shown, step: 0, start: 0.3, reduceMotion: reduceMotion)
 
-                if total > 0 {
-                    HeroNumber(value: DS.size(total), label: "You can free up")
-                        .animation(.smooth, value: total)
-                } else if isMeasuring {
-                    HStack(spacing: DS.Space.m) {
-                        ProgressView().controlSize(.small)
-                        Text("Measuring…").font(.system(size: 19)).foregroundStyle(DS.Color.secondaryText)
+                Group {
+                    if total > 0 {
+                        HeroNumber(value: DS.size(total), label: "You can free up")
+                            .animation(.smooth, value: total)
+                    } else if isMeasuring {
+                        HStack(spacing: DS.Space.m) {
+                            ProgressView().controlSize(.small)
+                            Text("Measuring…").font(.system(size: 19)).foregroundStyle(DS.Color.secondaryText)
+                        }
                     }
                 }
+                .entrance(shown, step: 1, start: 0.3, reduceMotion: reduceMotion)
 
                 PermissionRows()
+                    .entrance(shown, step: 2, start: 0.3, reduceMotion: reduceMotion)
 
                 if !jobs.isEmpty {
                     VStack(alignment: .leading, spacing: DS.Space.m) {
@@ -88,16 +98,22 @@ struct HomeView: View {
                             }
                         }
                     }
+                    .entrance(shown, step: 3, start: 0.3, reduceMotion: reduceMotion)
                 }
 
                 FreedSoFar()
+                    .entrance(shown, step: 4, start: 0.3, reduceMotion: reduceMotion)
             }
             .padding(.horizontal, DS.Space.page).padding(.vertical, 40)
             .frame(maxWidth: 960, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
         .navigationTitle("Home")
+        .onAppear { appeared = true }
     }
+
+    /// Sections are in place, except for the first moments after arriving from the welcome screen.
+    private var shown: Bool { !entrance || appeared }
 }
 
 /// How full iCloud is, all of it worked out by Reclaim (`ICloudUsage`): free space read from

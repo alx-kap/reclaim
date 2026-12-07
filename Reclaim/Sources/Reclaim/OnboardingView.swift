@@ -8,6 +8,9 @@ struct OnboardingView: View {
     @Environment(AuditModel.self) private var model
     var onContinue: () -> Void = {}
     private let timer = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
+    /// Drives the entrance: header, permissions and footer ease in one after another.
+    @State private var appeared = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var photosOK: Bool { model.photosAccess == .authorized || model.photosAccess == .limited }
     private var messagesOK: Bool { model.messagesAccess.isGranted }
@@ -23,6 +26,7 @@ struct OnboardingView: View {
                 Text("See what fills your iCloud and get space back.").font(.system(size: 19)).foregroundStyle(DS.Color.secondaryText)
             }
             .multilineTextAlignment(.center)
+            .entrance(appeared, step: 0, reduceMotion: reduceMotion)
 
             GroupedRows {
                 PermissionRow(symbol: "photo.on.rectangle", tint: DS.Color.photos, title: "Photos",
@@ -44,6 +48,7 @@ struct OnboardingView: View {
                     Task { await model.requestContacts() }
                 }
             }
+            .entrance(appeared, step: 1, reduceMotion: reduceMotion)
 
             HStack(spacing: DS.Space.l) {
                 Label("Everything stays on this Mac. Nothing is deleted without you.", systemImage: "lock")
@@ -53,12 +58,15 @@ struct OnboardingView: View {
                     .primaryAction()
                     .keyboardShortcut(.defaultAction)
                     .disabled(!photosOK)
+                    .animation(.snappy, value: photosOK)
             }
+            .entrance(appeared, step: 2, reduceMotion: reduceMotion)
         }
         .padding(48)
         .frame(maxWidth: 640)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onReceive(timer) { _ in model.refreshPermissions() }
+        .onReceive(timer) { _ in withAnimation(.snappy) { model.refreshPermissions() } }
+        .onAppear { appeared = true }
     }
 
     private var photosNote: String? {
@@ -94,7 +102,21 @@ private struct PermissionRow: View {
         HStack(spacing: DS.Space.l) {
             RoundedRectangle(cornerRadius: 10).fill(isGranted ? DS.Color.freed : tint)
                 .frame(width: 40, height: 40)
-                .overlay { Image(systemName: symbol).font(.system(size: 19, weight: .medium)).foregroundStyle(.white) }
+                .overlay {
+                    Image(systemName: symbol).font(.system(size: 19, weight: .medium)).foregroundStyle(.white)
+                        .symbolEffect(.bounce, value: isGranted)
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    if isGranted {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 17, weight: .semibold))
+                            .symbolRenderingMode(.palette)
+                            .foregroundStyle(.white, DS.Color.freed)
+                            .background(Circle().fill(.background).padding(1))
+                            .offset(x: 6, y: 6)
+                            .transition(.scale(scale: 0.2).combined(with: .opacity))
+                    }
+                }
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(DS.Font.rowTitle)
@@ -102,15 +124,22 @@ private struct PermissionRow: View {
                 if let note { Text(note).font(.system(size: 14)).foregroundStyle(DS.Color.warning) }
             }
             Spacer(minLength: DS.Space.l)
-            if isGranted {
-                Label("Allowed", systemImage: "checkmark").font(DS.Font.bodyStrong).foregroundStyle(DS.Color.freed)
-            } else if isPrimary {
-                Button(button, action: action).primaryAction().disabled(!isEnabled)
-            } else {
-                Button(button, action: action).secondaryAction().disabled(!isEnabled)
+            Group {
+                if isGranted {
+                    Label("Allowed", systemImage: "checkmark").font(DS.Font.bodyStrong).foregroundStyle(DS.Color.freed)
+                        .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
+                } else if isPrimary {
+                    Button(button, action: action).primaryAction().disabled(!isEnabled)
+                        .transition(.scale(scale: 0.8).combined(with: .opacity))
+                } else {
+                    Button(button, action: action).secondaryAction().disabled(!isEnabled)
+                        .transition(.scale(scale: 0.8).combined(with: .opacity))
+                }
             }
         }
         .padding(.horizontal, 20).padding(.vertical, 16)
-        .animation(.snappy, value: isGranted)
+        .animation(.spring(duration: 0.5, bounce: 0.3), value: isGranted)
+        .animation(.snappy, value: isPrimary)
     }
 }
+

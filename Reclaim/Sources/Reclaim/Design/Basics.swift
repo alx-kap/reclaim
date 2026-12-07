@@ -219,3 +219,12 @@ extension View {
         .animation(.easeOut(duration: 0.22), value: isPresented.wrappedValue)
     }
 }
+
+extension View {
+    /// Fades and rises into place, `step` beats after `start` (seconds after the screen appears).
+    func entrance(_ appeared: Bool, step: Int, start: Double = 0.1, reduceMotion: Bool) -> some View {
+        opacity(appeared ? 1 : 0)
+            .offset(y: appeared || reduceMotion ? 0 : 16)
+            .animation(reduceMotion ? .easeOut(duration: 0.2) : .smooth(duration: 0.6).delay(start + Double(step) * 0.1), value: appeared)
+    }
+}
