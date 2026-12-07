@@ -12,12 +12,8 @@ struct MessagesView: View {
 
     var body: some View {
         Group {
-            if model.fullDiskAccess != .granted && model.messages == nil {
-                PermissionNeeded(title: "Full Disk Access needed",
-                                 message: "To read a copy of your Messages database, turn on Reclaim in System Settings → Privacy & Security → Full Disk Access. Reclaim never changes Messages.",
-                                 button: "Open Settings") {
-                    NSWorkspace.shared.open(FullDiskAccess.settingsURL)
-                }
+            if !model.messagesAccess.isGranted && model.messages == nil {
+                MessagesAccessNeeded()
             } else if let b = model.messagesBreakdown {
                 content(b)
             } else {

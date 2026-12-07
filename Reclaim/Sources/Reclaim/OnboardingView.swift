@@ -7,11 +7,10 @@ import ReclaimCore
 struct OnboardingView: View {
     @Environment(AuditModel.self) private var model
     var onContinue: () -> Void = {}
-    @State private var openedDiskSettings = false
     private let timer = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
 
     private var photosOK: Bool { model.photosAccess == .authorized || model.photosAccess == .limited }
-    private var messagesOK: Bool { model.fullDiskAccess == .granted }
+    private var messagesOK: Bool { model.messagesAccess.isGranted }
 
     var body: some View {
         VStack(spacing: 32) {
@@ -34,12 +33,10 @@ struct OnboardingView: View {
                 }
                 GroupDivider(inset: 76)
                 PermissionRow(symbol: "message", tint: DS.Color.messages, title: "Messages",
-                              detail: "Full Disk Access · read only", note: messagesNote, isGranted: messagesOK,
-                              button: "Open Settings", isPrimary: photosOK) {
-                    NSWorkspace.shared.open(FullDiskAccess.settingsURL)
-                    openedDiskSettings = true
+                              detail: "Read only", note: messagesNote, isGranted: messagesOK,
+                              button: "Allow", isPrimary: photosOK, isEnabled: model.messagesAccess != .noMessagesDatabase) {
+                    Task { await model.allowMessages() }
                 }
-                .help("macOS has no prompt for this. In the list, turn on Reclaim, or add it with +.")
                 GroupDivider(inset: 76)
                 PermissionRow(symbol: "person.crop.circle", tint: Color.gray, title: "Contacts",
                               detail: "Optional · shows names", isGranted: model.contactsAccess,
@@ -73,9 +70,11 @@ struct OnboardingView: View {
     }
 
     private var messagesNote: String? {
-        if model.fullDiskAccess == .noMessagesDatabase { return "Messages hasn't been used on this Mac." }
-        if openedDiskSettings && !messagesOK { return "In the list, turn on Reclaim, or add it with +." }
-        return nil
+        switch model.messagesAccess {
+        case .noMessagesDatabase: "Messages hasn't been used on this Mac."
+        case .needs(let folders) where folders == [.attachments] && !model.isRequestingMessages: "Attachments not allowed yet."
+        default: nil
+        }
     }
 }
 
@@ -88,6 +87,7 @@ private struct PermissionRow: View {
     let isGranted: Bool
     let button: String
     let isPrimary: Bool
+    var isEnabled = true
     let action: () -> Void
 
     var body: some View {
@@ -105,9 +105,9 @@ private struct PermissionRow: View {
             if isGranted {
                 Label("Allowed", systemImage: "checkmark").font(DS.Font.bodyStrong).foregroundStyle(DS.Color.freed)
             } else if isPrimary {
-                Button(button, action: action).primaryAction()
+                Button(button, action: action).primaryAction().disabled(!isEnabled)
             } else {
-                Button(button, action: action).secondaryAction()
+                Button(button, action: action).secondaryAction().disabled(!isEnabled)
             }
         }
         .padding(.horizontal, 20).padding(.vertical, 16)

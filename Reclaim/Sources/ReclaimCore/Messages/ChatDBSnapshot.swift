@@ -3,7 +3,7 @@ import Foundation
 /// A read-only copy of Messages' chat.db (+ -wal, -shm) in our cache folder.
 ///
 /// We never open the live database: Messages may be writing to it, and CLAUDE.md forbids
-/// touching anything under ~/Library/Messages. Copying needs Full Disk Access.
+/// touching anything under ~/Library/Messages. Copying needs Messages access (MessagesAccess).
 public struct ChatDBSnapshot {
     public static var liveDatabaseURL: URL {
         FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Messages/chat.db")

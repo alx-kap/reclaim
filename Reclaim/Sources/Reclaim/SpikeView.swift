@@ -17,7 +17,9 @@ struct SpikeView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             HStack {
-                Button("Open Full Disk Access settings") { NSWorkspace.shared.open(FullDiskAccess.settingsURL) }
+                Button("Allow Messages…") {
+                    Task { if case .needs(let f) = MessagesAccess.check() { await MessagesAccessPanel.request(f) } }
+                }
                 Spacer()
             }
         }

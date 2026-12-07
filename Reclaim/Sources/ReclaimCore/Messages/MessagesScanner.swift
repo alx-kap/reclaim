@@ -1,7 +1,7 @@
 import Foundation
 
 /// Reads Messages attachments and conversations from a read-only snapshot of chat.db.
-/// Never writes under ~/Library/Messages (CLAUDE.md). Needs Full Disk Access.
+/// Never writes under ~/Library/Messages (CLAUDE.md). Needs Messages access (MessagesAccess).
 public struct MessagesScanner: Sendable {
     public enum Event: Sendable {
         case progress(phase: Phase, done: Int, total: Int)
@@ -23,7 +23,7 @@ public struct MessagesScanner: Sendable {
         public var duration: Duration
     }
 
-    public enum ScanError: Error, Equatable { case noFullDiskAccess, noMessagesDatabase }
+    public enum ScanError: Error, Equatable { case noMessagesAccess, noMessagesDatabase }
 
     public var databaseURL: URL
     /// Used to expand `~/` in `attachment.filename`.
@@ -55,11 +55,11 @@ public struct MessagesScanner: Sendable {
     public func run(emit: (Event) -> Void = { _ in }) throws -> Result {
         let clock = ContinuousClock()
         let start = clock.now
-        switch FullDiskAccess.check(path: databaseURL.path) {
-        case .granted: break
-        case .denied: throw ScanError.noFullDiskAccess
-        case .noMessagesDatabase: throw ScanError.noMessagesDatabase
-        case .error(let e): throw SQLiteDatabase.Error(message: e)
+        switch MessagesAccess.databaseStatus(path: databaseURL.path) {
+        case .readable: break
+        case .denied: throw ScanError.noMessagesAccess
+        case .missing: throw ScanError.noMessagesDatabase
+        case .failed(let e): throw SQLiteDatabase.Error(message: e)
         }
 
         emit(.progress(phase: .copying, done: 0, total: 1))

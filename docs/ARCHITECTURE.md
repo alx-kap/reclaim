@@ -76,7 +76,7 @@ planned → downloaded → transformed → fileVerified → created → assetVer
 - Skip in v1: slo-mo, Cinematic, spatial, ProRes/Log, edited, < 20 MB, Shared Library items not owned.
 
 ## Messages (chat.db)
-- Location: `~/Library/Messages/chat.db` (+ `chat.db-wal`, `chat.db-shm`); attachments under `~/Library/Messages/Attachments/xx/yy/<GUID>/<filename>`. Reading requires **Full Disk Access** for Reclaim.app (no sandbox).
+- Location: `~/Library/Messages/chat.db` (+ `chat.db-wal`, `chat.db-shm`); attachments under `~/Library/Messages/Attachments/xx/yy/<GUID>/<filename>`. Reading needs the user to pick both folders in an open panel (S3b, `MessagesAccess`); Full Disk Access also works but isn't asked for. App not sandboxed.
 - **Read procedure:** copy the three files to a temp dir, open the copy with `sqlite3_open_v2(path, &db, SQLITE_OPEN_READONLY, nil)`. Never open the live DB for writing; never modify anything under `~/Library/Messages`.
 - Schema (reference: ReagentX/imessage-exporter source; all listed columns confirmed on macOS 27.2, S2):
   - `attachment`: `ROWID, guid, created_date, filename, uti, mime_type, transfer_state, is_outgoing, transfer_name, total_bytes, is_sticker, hide_attachment`
@@ -294,6 +294,13 @@ _(macOS 27.2.1, Xcode 27.0, Swift 6.4 — add findings with dates)_
 **S3 — Full Disk Access (2026-12-03)**
 - `FullDiskAccess.check()` (open chat.db `O_RDONLY`; EPERM/EACCES → denied) reports correctly. There is no system prompt for FDA: the user adds the app in System Settings; the app can only open the pane (`x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles`).
 - With the self-signed "Reclaim Dev" identity, FDA **persisted across two rebuilds**.
+
+**S3b — Folder picker instead of FDA (2026-12-07, macOS 27.2)**
+Probe: unsandboxed, ad-hoc-signed app with its own bundle id and no FDA, launched via `open`.
+- Choosing `~/Library/Messages` in `NSOpenPanel` → `chat.db` is readable. `Messages/Attachments` is still **EPERM**: the grant for the parent folder doesn't cover it, because Attachments is protected on its own.
+- Choosing `~/Library/Messages/Attachments` itself (panel opened with `directoryURL` = Attachments) → the full tree is readable (107,344 entries, 148 GB, file contents readable).
+- Both grants **persist**: after a relaunch the plain paths open even before the security-scoped bookmark is resolved, and that still held after re-signing. Keep the bookmark anyway (`.withSecurityScope`, resolves `stale=false`).
+- So FDA isn't required: two picker steps (Messages folder, then Attachments) give everything the scanner, matcher and exporter read. Spotlight (`mdfind`) returns nothing from these folders without access, so it's no shortcut.
 
 **S4 — Contacts (2026-12-03)**
 - `CNContactStore` loads 126 contacts in ~0.1 s. Digit matching with a last-9-digits fallback resolves only 192 of 1,658 handles, but those handles carry **79.0 of 80.0 GB** of incoming attachment bytes — most unresolved handles are one-off senders. Good enough; no phone-number library needed.

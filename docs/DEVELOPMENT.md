@@ -16,12 +16,12 @@ The repo lives in iCloud Drive (for backup). SwiftPM output therefore goes to `~
 `open -n -F ~/Library/Caches/Reclaim/build/Reclaim.app --args --spike` runs the S1–S4 probes and writes an aggregate-only report to `~/Library/Caches/Reclaim/spikes/`. Add `--no-photos` to skip the Photos scan. Use `-n -F`: plain `open … --args` once launched the app without its arguments.
 
 ## Stable signing (do this once)
-macOS remembers permissions (Photos, Full Disk Access, Contacts) per code signature. Ad-hoc signatures change on every build, so without this you'd re-grant Full Disk Access after every rebuild.
+macOS remembers Photos and Contacts permissions per code signature. Ad-hoc signatures change on every build, so without this you'd re-grant them after every rebuild. (The Messages folder grants survived re-signing in a test, ARCHITECTURE.md → S3b.)
 
 1. Open **Keychain Access** → menu **Keychain Access → Certificate Assistant → Create a Certificate…**
 2. Name: `Reclaim Dev` · Identity Type: **Self Signed Root** · Certificate Type: **Code Signing** → Create.
 3. Rebuild. `build.sh` finds the identity automatically and prints `Signed with "Reclaim Dev"`.
-4. Grant Full Disk Access once: System Settings → Privacy & Security → Full Disk Access → + → `~/Library/Caches/Reclaim/build/Reclaim.app` (press ⌘⇧G in the file dialog and paste the path).
+4. Allow Messages once from the welcome screen (`--welcome`): two folder pickers. A dev build that still has Full Disk Access passes the check without them.
 
 (Override the identity with `RECLAIM_SIGN_ID="..." ./build.sh`.)
 
@@ -29,10 +29,11 @@ macOS remembers permissions (Photos, Full Disk Access, Contacts) per code signat
 | Permission | Why | How it's granted |
 |---|---|---|
 | Photos (read/write) | scan, and later replace/delete with confirmation | system prompt on first use |
-| Full Disk Access | read a copy of `~/Library/Messages/chat.db` | user adds the app in System Settings (app shows a button that opens the pane) |
+| Messages folders (read) | read a copy of `~/Library/Messages/chat.db` and the files in `Attachments` | Allow → two `NSOpenPanel`s, one per folder (`MessagesAccessPanel`); bookmarks kept as a fallback |
 | Contacts (optional) | show names instead of numbers | system prompt |
 
 Reset during testing: `tccutil reset Photos local.reclaim.app` (same for `Contacts`, `SystemPolicyAllFiles`).
+To see the Messages folder pickers again, run a copy of the app with a different `CFBundleIdentifier` (re-sign it ad hoc) and `--welcome`; the folder grants belong to the bundle id.
 
 ## Testing destructive features safely
 PhotoKit only works on the **System Photo Library**. Do **not** switch the main account's System Photo Library to a test library: that turns off iCloud Photos for the real 400 GB library, and turning it back on means a long re-sync.

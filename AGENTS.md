@@ -27,6 +27,6 @@ unzip -q -o ~/Library/Caches/Reclaim/dist/Reclaim.zip -d /Applications
 Use `release.sh`, not `Reclaim/build.sh`: the latter makes a development build that only works on test albums.
 
 ## After installing
-- Reclaim asks for Photos access on first launch. For Messages it needs Full Disk Access, which the user must turn on in System Settings → Privacy & Security → Full Disk Access. Tell them to; don't try to automate it.
+- Reclaim asks for Photos access on first launch. For Messages the user clicks Allow on the welcome screen and then Allow in two folder pickers (the Messages folder, then its Attachments folder). No Full Disk Access is needed. Tell them to; don't try to automate it.
 - Suggest a Time Machine backup before they remove anything.
 - Reclaim never deletes without the user's confirmation and Apple's. Don't drive its delete or replace buttons for the user.

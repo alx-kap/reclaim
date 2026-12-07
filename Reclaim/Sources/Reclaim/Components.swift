@@ -22,6 +22,21 @@ struct PermissionNeeded: View {
     }
 }
 
+/// Messages tabs before Reclaim may read Messages.
+struct MessagesAccessNeeded: View {
+    @Environment(AuditModel.self) private var model
+
+    var body: some View {
+        if model.messagesAccess == .noMessagesDatabase {
+            ContentUnavailableView("No Messages on This Mac", systemImage: "message")
+        } else {
+            PermissionNeeded(title: "Allow Reclaim to Read Messages",
+                             message: "Reclaim reads a copy and never changes Messages.",
+                             button: "Allow") { Task { await model.allowMessages() } }
+        }
+    }
+}
+
 /// What a screen shows while it reads data for the first time.
 struct LoadingState: View {
     let text: String

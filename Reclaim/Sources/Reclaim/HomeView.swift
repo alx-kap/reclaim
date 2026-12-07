@@ -149,7 +149,7 @@ private struct PermissionRows: View {
 
     var body: some View {
         let photos = model.photosAccess == .authorized || model.photosAccess == .limited
-        let messages = model.fullDiskAccess == .granted || model.fullDiskAccess == .noMessagesDatabase
+        let messages = model.messagesAccess.isGranted || model.messagesAccess == .noMessagesDatabase
         if !photos || !messages {
             GroupedRows {
                 if !photos {
@@ -161,8 +161,8 @@ private struct PermissionRows: View {
                 }
                 if !photos && !messages { GroupDivider(inset: 66) }
                 if !messages {
-                    row("message", "Allow Reclaim to read Messages", "Open Settings") {
-                        NSWorkspace.shared.open(FullDiskAccess.settingsURL)
+                    row("message", "Allow Reclaim to read Messages", "Allow") {
+                        Task { await model.allowMessages() }
                     }
                 }
             }

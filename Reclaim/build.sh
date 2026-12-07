@@ -6,7 +6,7 @@
 #                ~/Library/Caches/Reclaim/release. Ad-hoc signed unless RECLAIM_SIGN_ID is set
 #                (the author's own copy: keeps permissions across rebuilds). Dev builds never set it.
 #
-# Signing: macOS privacy permissions (Photos, Full Disk Access, Contacts) are tied to the
+# Signing: macOS privacy permissions (Photos, Contacts) are tied to the
 # app's code signature. An ad-hoc signature changes on every build, so macOS forgets those
 # permissions after each rebuild. If a code-signing identity named "Reclaim Dev" exists in
 # your keychain (see docs/DEVELOPMENT.md), it is used instead and permissions persist.

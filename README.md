@@ -29,10 +29,9 @@ open /Applications/Reclaim.app
 
 ### Permissions
 - **Photos** (asked on first launch): to measure your library and, when you confirm, to make the changes you chose.
-- **Full Disk Access** (optional, for Messages): macOS keeps Messages data in a protected folder. Turn on Reclaim in **System Settings → Privacy & Security → Full Disk Access**, then reopen it. Reclaim only reads a copy of the Messages database; it never changes Messages.
+- **Messages** (optional): click Allow on the welcome screen. A folder picker opens on your Messages folder, then on its Attachments folder; click Allow in each. That's all Reclaim can see: no Full Disk Access. It reads a copy of the Messages database and the attachment files, and never changes Messages.
 - **Contacts** (optional): shows names instead of phone numbers in the Messages breakdown.
 
-After an update you may have to turn Full Disk Access on again: macOS ties it to the app's signature.
 
 ## What Reclaim won't do
 - Change or delete anything in Messages. Deleting attachments only frees iCloud space when it happens in Messages or in System Settings → General → Storage → Messages, so Reclaim shows you what's safe and you delete it there.

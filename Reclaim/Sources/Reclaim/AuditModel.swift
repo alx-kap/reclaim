@@ -16,7 +16,10 @@ enum ScanState: Equatable {
 final class AuditModel {
     // Permissions
     var photosAccess = PhotoLibraryAccess.status
-    var fullDiskAccess = FullDiskAccess.check()
+    /// Messages folders picked in an open panel (or Full Disk Access). Bookmarks are restored first.
+    var messagesAccess: MessagesAccess.Status = { MessagesAccess.restore(); return MessagesAccess.check() }()
+    /// The folder panels are showing (between the two steps the status is half done; don't say so).
+    var isRequestingMessages = false
     var contactsAccess = ContactNameResolver.authorizationStatus == .authorized
 
     // Data
@@ -65,12 +68,24 @@ final class AuditModel {
 
     func refreshPermissions() {
         photosAccess = PhotoLibraryAccess.status
-        fullDiskAccess = FullDiskAccess.check()
+        messagesAccess = MessagesAccess.check()
         contactsAccess = ContactNameResolver.authorizationStatus == .authorized
     }
 
     func requestPhotos() async {
         photosAccess = await PhotoLibraryAccess.request()
+    }
+
+    /// Asks for whichever Messages folders are still missing, then reads Messages.
+    func allowMessages() async {
+        guard !isRequestingMessages else { return }
+        if case .needs(let folders) = MessagesAccess.check() {
+            isRequestingMessages = true
+            await MessagesAccessPanel.request(folders)
+            isRequestingMessages = false
+        }
+        messagesAccess = MessagesAccess.check()
+        if messagesAccess.isGranted { rescanMessages() }
     }
 
     func requestContacts() async {
@@ -139,8 +154,8 @@ final class AuditModel {
 
     func rescanMessages() {
         guard let indexer, !messagesScan.isRunning else { return }
-        fullDiskAccess = FullDiskAccess.check()
-        guard fullDiskAccess == .granted else { return }
+        messagesAccess = MessagesAccess.check()
+        guard messagesAccess.isGranted else { return }
         messagesScan = .running("Reading Messages…", fraction: nil)
         messagesTask = Task {
             do {

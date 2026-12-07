@@ -1,7 +1,7 @@
 import Contacts
 import Foundation
 
-/// Spikes S2–S4: Full Disk Access check, chat.db schema and attachment sizes, Contacts lookup.
+/// Spikes S2–S4: Messages access check, chat.db schema and attachment sizes, Contacts lookup.
 public enum MessagesProbe {
     static let expectedColumns: [String: [String]] = [
         "attachment": ["ROWID", "guid", "created_date", "filename", "uti", "mime_type", "transfer_state",
@@ -15,10 +15,10 @@ public enum MessagesProbe {
     ]
 
     public static func run(into r: SpikeReport, contacts: ContactNameResolver?) {
-        r.section("S3 — Full Disk Access")
-        let fda = FullDiskAccess.check()
-        r.add("Status: \(fda)")
-        guard fda == .granted else { return }
+        r.section("S3 — Messages access")
+        let access = MessagesAccess.check()
+        r.add("Status: \(access)")
+        guard access == .granted else { return }
 
         r.section("S2 — chat.db")
         let clock = ContinuousClock()

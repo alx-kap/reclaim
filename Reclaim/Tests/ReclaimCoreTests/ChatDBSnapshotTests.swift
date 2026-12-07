@@ -29,16 +29,41 @@ private func tempDir() throws -> URL {
     _ = writer
 }
 
-@Test func fullDiskAccessReportsMissingDatabase() throws {
-    #expect(FullDiskAccess.check(path: "/nonexistent/chat.db") == .noMessagesDatabase)
-}
-
-@Test func fullDiskAccessReportsDeniedOnUnreadableFile() throws {
+@Test func messagesAccessReportsMissingDatabase() throws {
     let dir = try tempDir()
     defer { try? FileManager.default.removeItem(at: dir) }
-    let f = dir.appending(path: "chat.db")
-    try Data("x".utf8).write(to: f)
-    try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: f.path)
-    #expect(FullDiskAccess.check(path: f.path) == .denied)
-    #expect(FullDiskAccess.check(path: dir.path) == .granted) // directories open O_RDONLY fine
+    #expect(MessagesAccess.check(messages: dir) == .noMessagesDatabase)
+}
+
+@Test func messagesAccessChecksDatabaseAndAttachmentsSeparately() throws {
+    let dir = try tempDir()
+    let attachments = dir.appending(path: "Attachments")
+    defer {
+        try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: attachments.path)
+        try? FileManager.default.removeItem(at: dir)
+    }
+    let db = dir.appending(path: "chat.db")
+    try Data("x".utf8).write(to: db)
+    // No Attachments folder yet: nothing was ever received, nothing to ask for.
+    #expect(MessagesAccess.check(messages: dir) == .granted)
+
+    try FileManager.default.createDirectory(at: attachments, withIntermediateDirectories: false)
+    #expect(MessagesAccess.check(messages: dir) == .granted)
+
+    try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: attachments.path)
+    #expect(MessagesAccess.check(messages: dir) == .needs([.attachments]))
+
+    try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: db.path)
+    #expect(MessagesAccess.check(messages: dir) == .needs([.messages, .attachments]))
+    #expect(MessagesAccess.databaseStatus(path: db.path) == .denied)
+}
+
+@Test func messagesAccessRecognisesTheExpectedFolder() throws {
+    let dir = try tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    #expect(MessagesAccess.isExpected(dir, for: .messages, in: dir))
+    #expect(MessagesAccess.isExpected(dir.appending(path: "Attachments/"), for: .attachments, in: dir))
+    #expect(!MessagesAccess.isExpected(dir.appending(path: "Attachments"), for: .messages, in: dir))
+    #expect(!MessagesAccess.isExpected(dir.appending(path: "Attachments/00"), for: .attachments, in: dir))
+    #expect(!MessagesAccess.isExpected(dir.deletingLastPathComponent(), for: .messages, in: dir))
 }
