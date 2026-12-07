@@ -27,6 +27,9 @@ struct MediaGrid<Item: Identifiable, Tile: View>: View {
                     tile(item, isSelected)
                 }
                 .buttonStyle(.plain)
+                .simultaneousGesture(TapGesture(count: 2).onEnded {
+                    if !isSelectable { onPreview(item) }
+                })
                 .background {
                     // The tile the inspector shows, like a selection in Finder.
                     RoundedRectangle(cornerRadius: DS.Radius.tile + 4).fill(Color.accentColor.opacity(0.14))

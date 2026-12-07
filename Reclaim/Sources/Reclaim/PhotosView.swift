@@ -1,12 +1,24 @@
 import AppKit
+import AVKit
 import Charts
 import SwiftUI
 import ReclaimCore
 
 struct PhotosView: View {
     @Environment(AuditModel.self) private var model
+    @Environment(AppNavigation.self) private var nav
+    @Environment(VideosModel.self) private var videos
+    @Environment(ClutterModel.self) private var clutter
     @State private var focus: String?
     @State private var showsInspector = false
+    @State private var preview: Item?
+    @State private var confirmDelete: AssetRecord?
+    @State private var deleting = false
+    @State private var deleteError: String?
+    /// Items already deleted here, hidden until the next scan drops them.
+    @State private var deleted: Set<String> = []
+    /// Whether the guard lets Reclaim change the item in the panel (dev builds: test copies only).
+    @State private var focusAllowed = TestSetGuard.isLifted
 
     private struct Item: Identifiable {
         let asset: AssetRecord
@@ -33,8 +45,10 @@ struct PhotosView: View {
         }
         .sidePanel(isPresented: $showsInspector, width: 300) {
             Group {
-                if let a = model.photosBreakdown?.largest.first(where: { $0.localIdentifier == focus }) {
-                    AssetDetail(asset: a)
+                if let a = model.photosBreakdown?.largest.first(where: { $0.localIdentifier == focus }), !deleted.contains(a.localIdentifier) {
+                    AssetDetail(asset: a, onPreview: { preview = Item(asset: a) }) {
+                        actions(a)
+                    }
                 } else {
                     ContentUnavailableView("No Item Selected", systemImage: "photo")
                 }
@@ -48,7 +62,90 @@ struct PhotosView: View {
             }
         }
         .onChange(of: focus) { if focus != nil { showsInspector = true } }
+        .onAppear { if videos.candidates.isEmpty { videos.refresh() } }
+        .sheet(item: $preview) { AssetPreview(asset: $0.asset) }
+        .confirmationDialog("Delete this \(confirmDelete?.mediaKind == .video ? "video" : "item")?",
+                            isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } }),
+                            presenting: confirmDelete) { a in
+            Button("Delete \(DS.size(a.knownBytes))", role: .destructive) { delete(a) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("It goes to Recently Deleted in Photos.")
+        }
+        .alert("Couldn't delete", isPresented: Binding(get: { deleteError != nil }, set: { if !$0 { deleteError = nil } })) {
+            Button("OK") {}
+        } message: {
+            Text(deleteError ?? "")
+        }
         .navigationTitle("Photos")
+    }
+
+    /// What can be done about the item: shrink it (videos Reclaim can re-encode) or delete it.
+    @ViewBuilder
+    private func actions(_ a: AssetRecord) -> some View {
+        VStack(alignment: .leading, spacing: DS.Space.m) {
+            if a.mediaKind == .video, let c = videos.candidates.first(where: { $0.id == a.localIdentifier }) {
+                if let why = c.excludedBecause {
+                    Text("Can't be made smaller: \(why)").font(DS.Font.body).foregroundStyle(DS.Color.secondaryText)
+                } else {
+                    Button { makeSmaller(a) } label: {
+                        Label(videos.after(c).map { "Make Smaller · saves ~\(DS.size(max(0, c.bytes - $0)))" } ?? "Make Smaller",
+                              systemImage: "arrow.down.right.and.arrow.up.left")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .primaryAction()
+                }
+            } else if a.mediaKind == .video {
+                Button {} label: {
+                    Label("Make Smaller", systemImage: "arrow.down.right.and.arrow.up.left").frame(maxWidth: .infinity)
+                }
+                .primaryAction()
+                .disabled(true)
+                .help(TestSetGuard.isLifted ? "" : "For now Reclaim only shrinks videos in “\(TestSetGuard.trialAlbumTitle)”.")
+            }
+            Button(role: .destructive) { confirmDelete = a } label: {
+                Label("Delete", systemImage: "trash").frame(maxWidth: .infinity)
+            }
+            .secondaryAction()
+            .disabled(deleting || !focusAllowed)
+            .help(focusAllowed ? "" : "For now Reclaim only deletes test copies in “\(TestSetGuard.albumTitle)”.")
+        }
+        .task(id: a.localIdentifier) {
+            guard !TestSetGuard.isLifted else { focusAllowed = true; return }
+            let id = a.localIdentifier
+            focusAllowed = false
+            focusAllowed = await Task.detached(priority: .utility) { TestSetGuard.allowed([id]).contains(id) }.value
+        }
+    }
+
+    /// Opens Make Videos Smaller on this video.
+    private func makeSmaller(_ a: AssetRecord) {
+        videos.pendingFocus = a.localIdentifier
+        nav.section = .videos
+    }
+
+    /// Reclaim's confirmation came first; Photos asks again, then the item goes to Recently Deleted.
+    private func delete(_ a: AssetRecord) {
+        let id = a.localIdentifier, bytes = a.knownBytes
+        deleting = true
+        Task {
+            let outcome = await Task.detached { () -> Result<TriageRemover.Result, Error> in
+                do { return .success(try await TriageRemover().remove([id], bytes: [id: bytes], note: "deleted from Largest Items")) }
+                catch { return .failure(error) }
+            }.value
+            deleting = false
+            switch outcome {
+            case .success(let r) where r.removed.contains(id):
+                deleted.insert(id)
+                if focus == id { focus = nil }
+                clutter.refreshAllowed()
+                model.rescanPhotos()
+            case .success(let r):
+                if let why = r.skipped[id] { deleteError = "Reclaim left it alone: \(why)." }
+            case .failure(let e):
+                deleteError = e.localizedDescription
+            }
+        }
     }
 
     private func content(_ b: PhotosBreakdown) -> some View {
@@ -63,8 +160,9 @@ struct PhotosView: View {
                 }
                 VStack(alignment: .leading, spacing: DS.Space.m) {
                     SectionHeader("Largest Items")
-                    MediaGrid(items: b.largest.map(Item.init), selection: .constant([]), focus: $focus,
-                              isSelectable: false, minTileWidth: 140) { item, _ in
+                    MediaGrid(items: b.largest.filter { !deleted.contains($0.localIdentifier) }.map(Item.init),
+                              selection: .constant([]), focus: $focus,
+                              isSelectable: false, minTileWidth: 140, onPreview: { preview = $0 }) { item, _ in
                         let a = item.asset
                         MediaTile(title: DS.size(a.knownBytes), subtitle: a.creationDate?.formatted(date: .abbreviated, time: .omitted),
                                   duration: a.mediaKind == .video ? duration(a.duration) : nil, isFavorite: a.isFavorite,
@@ -152,47 +250,42 @@ func duration(_ seconds: Double) -> String {
     return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
 }
 
-/// Details of one asset. Photos can't be opened at an item via API, so we show what we know.
-struct AssetDetail: View {
+/// The item the panel shows: a big look at it, what it is, and what can be done about it.
+struct AssetDetail<Actions: View>: View {
     let asset: AssetRecord
+    let onPreview: () -> Void
+    @ViewBuilder var actions: Actions
     @State private var image: CGImage?
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                ZStack {
-                    Rectangle().fill(.quaternary)
-                    if let image { Image(decorative: image, scale: 1).resizable().scaledToFit() }
-                    else { ProgressView() }
-                }
-                .frame(height: 220)
-                .clipShape(RoundedRectangle(cornerRadius: DS.Radius.tile))
-
-                Text(DS.size(asset.knownBytes)).font(.system(size: 28, weight: .bold))
-                LabeledContent("Type", value: PhotosBreakdown.category(of: asset).rawValue)
-                if let d = asset.creationDate { LabeledContent("Date", value: d.formatted(date: .long, time: .shortened)) }
-                LabeledContent("Size", value: "\(asset.pixelWidth) × \(asset.pixelHeight)")
-                if asset.mediaKind == .video { LabeledContent("Length", value: duration(asset.duration)) }
-                LabeledContent("In albums", value: "\(asset.userAlbumCount)")
-                let flags = [asset.isFavorite ? "Favorite" : nil, asset.isHidden ? "Hidden" : nil, asset.hasAdjustments ? "Edited" : nil].compactMap { $0 }
-                if !flags.isEmpty { LabeledContent("Flags", value: flags.joined(separator: ", ")) }
-
-                Text("Files").font(DS.Font.headline).padding(.top, 6)
-                    .help("Find it in Photos by its date; Photos has no way for other apps to open an item.")
-                ForEach(Array(asset.resources.enumerated()), id: \.offset) { _, r in
-                    VStack(alignment: .leading, spacing: 1) {
-                        HStack {
-                            Text(r.filename).lineLimit(1).truncationMode(.middle)
-                            Spacer()
-                            Text(r.bytes.map(bytes) ?? "unknown").monospacedDigit()
+            VStack(alignment: .leading, spacing: DS.Space.l) {
+                Button(action: onPreview) {
+                    ZStack {
+                        Rectangle().fill(.quaternary)
+                        if let image { Image(decorative: image, scale: 1).resizable().scaledToFit() }
+                        else { ProgressView() }
+                        if asset.mediaKind == .video {
+                            Image(systemName: "play.fill").font(.system(size: 22)).floatingControl(size: 56)
                         }
-                        Text("\(resourceName(r.kind)) · \(r.isLocal == true ? "on this Mac" : "iCloud only")")
-                            .font(DS.Font.label).foregroundStyle(DS.Color.secondaryText)
                     }
-                    .font(DS.Font.body)
+                    .frame(height: 220)
+                    .clipShape(RoundedRectangle(cornerRadius: DS.Radius.tile))
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Preview")
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(DS.size(asset.knownBytes)).font(.system(size: 28, weight: .bold))
+                    Text(summary).font(DS.Font.body).foregroundStyle(DS.Color.secondaryText)
+                }
+                let tags = [asset.isFavorite ? "Favorite" : nil, asset.hasAdjustments ? "Edited" : nil,
+                            asset.isHidden ? "Hidden" : nil, asset.userAlbumCount > 0 ? "In an album" : nil].compactMap { $0 }
+                if !tags.isEmpty {
+                    HStack(spacing: DS.Space.s) { ForEach(tags, id: \.self) { StatusTag(text: $0) } }
+                }
+                actions
             }
-            .font(DS.Font.body)
             .padding()
         }
         .task(id: asset.localIdentifier) {
@@ -201,18 +294,65 @@ struct AssetDetail: View {
         }
     }
 
-    private func resourceName(_ k: ResourceRecord.Kind) -> String {
-        switch k {
-        case .photo: "Original photo"
-        case .video: "Original video"
-        case .pairedVideo: "Live Photo video"
-        case .fullSizePhoto, .fullSizeVideo, .fullSizePairedVideo: "Edited version"
-        case .alternatePhoto: "Alternate (RAW/JPEG pair)"
-        case .adjustmentData: "Edit data"
-        case .adjustmentBasePhoto, .adjustmentBaseVideo, .adjustmentBasePairedVideo: "Edit base"
-        case .audio: "Audio"
-        case .photoProxy: "Proxy"
-        case .other(let r): "Other (\(r))"
+    /// "Video · 3:19 · Nov 6, 2022"
+    private var summary: String {
+        [PhotosBreakdown.category(of: asset).rawValue.singular,
+         asset.mediaKind == .video ? duration(asset.duration) : nil,
+         asset.creationDate?.formatted(date: .abbreviated, time: .omitted)].compactMap { $0 }.joined(separator: " · ")
+    }
+}
+
+private extension String {
+    /// "Videos" → "Video", "Live Photos" → "Live Photo"; category names are plural.
+    var singular: String { hasSuffix("s") ? String(dropLast()) : self }
+}
+
+/// A large look at one item: photos at full size, videos streamed from the library and playing.
+struct AssetPreview: View {
+    let asset: AssetRecord
+    @State private var image: CGImage?
+    @State private var player = AVPlayer()
+    @State private var videoReady = false
+    @Environment(\.dismiss) private var dismiss
+
+    private var isVideo: Bool { asset.mediaKind == .video }
+
+    var body: some View {
+        VStack(spacing: DS.Space.l) {
+            HStack(alignment: .firstTextBaseline, spacing: DS.Space.m) {
+                Text(DS.size(asset.knownBytes)).font(DS.Font.headline).monospacedDigit()
+                Text(asset.creationDate?.formatted(date: .long, time: .shortened) ?? "")
+                    .font(DS.Font.body).foregroundStyle(DS.Color.secondaryText)
+                Spacer()
+                Button("Done") { dismiss() }.primaryAction().keyboardShortcut(.defaultAction)
+            }
+            ZStack {
+                Rectangle().fill(.black.opacity(0.04))
+                if isVideo && videoReady {
+                    SystemPlayerView(player: player)
+                } else if let image {
+                    Image(decorative: image, scale: 1).resizable().scaledToFit()
+                } else {
+                    ProgressView()
+                }
+            }
+        }
+        .padding(DS.Space.xl)
+        .frame(minWidth: 900, idealWidth: 1100, minHeight: 700, idealHeight: 820)
+        .task {
+            if isVideo, let a = try? await PhotosVideo.asset(asset.localIdentifier, preview: true), !Task.isCancelled {
+                player.replaceCurrentItem(with: AVPlayerItem(asset: a))
+                videoReady = true
+                player.play()
+            }
+            if image == nil, !videoReady {
+                image = await PhotoLibraryAccess.thumbnail(localIdentifier: asset.localIdentifier, pixels: 2000)
+            }
+        }
+        .background { if isVideo { SpacePlaysVideo(player: videoReady ? player : nil) } }
+        .onDisappear {
+            player.pause()
+            player.replaceCurrentItem(with: nil)
         }
     }
 }

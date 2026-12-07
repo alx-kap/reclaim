@@ -28,7 +28,7 @@ public final class TriageRemover: @unchecked Sendable {
 
     public convenience init() throws { self.init(journal: try ReplaceJournal(url: Self.journalURL)) }
 
-    public func remove(_ ids: [String], bytes: [String: Int64]) async throws -> Result {
+    public func remove(_ ids: [String], bytes: [String: Int64], note: String = "marked Delete in triage") async throws -> Result {
         try resolvePending()
         var result = Result()
         let present = ids.filter { ReplaceEngine.fetch($0) != nil }
@@ -45,7 +45,7 @@ public final class TriageRemover: @unchecked Sendable {
         for id in removeIDs {
             guard let a = ReplaceEngine.fetch(id) else { continue }
             items.append(try journal.add(batch: batch, sourceID: id, preset: Self.preset,
-                                         snapshot: SimilarRemover.snapshot(a, bytes: bytes[id] ?? 0), note: "marked Delete in triage"))
+                                         snapshot: SimilarRemover.snapshot(a, bytes: bytes[id] ?? 0), note: note))
         }
 
         // Guard again right before the change, then one change for everything (one system dialog).

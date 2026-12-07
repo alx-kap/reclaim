@@ -35,6 +35,8 @@ final class VideosModel {
     }
 
     private(set) var candidates: [VideoCandidate] = []
+    /// A video another screen asked this one to show (Largest Items → Make Smaller).
+    var pendingFocus: String?
     private(set) var loadError: String?
     private(set) var isLoading = false
     /// Batch quality; remembered between launches and set in Settings too.

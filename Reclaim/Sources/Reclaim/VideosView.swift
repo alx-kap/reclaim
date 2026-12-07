@@ -38,7 +38,14 @@ struct VideosView: View {
                 .help("Sort")
             }
         }
-        .onAppear { model.refresh() }
+        .onAppear {
+            model.refresh()
+            if let id = model.pendingFocus {
+                if model.excluded.contains(where: { $0.id == id }) { showExcluded = true }
+                focus = id
+                model.pendingFocus = nil
+            }
+        }
         // Clicking a video opens its panel (quality, 10-second preview, steps), as on Photos.
         .onChange(of: focus) { if focus != nil { showsInspector = true } }
         .animation(.snappy, value: model.readyCount)
