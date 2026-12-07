@@ -131,13 +131,14 @@ struct VideoDetail: View {
             Picker("Quality", selection: Binding(
                 get: { model.overrides[video.id] ?? model.defaultPreset },
                 set: { model.overrides[video.id] = $0 == model.defaultPreset ? nil : $0 })) {
-                ForEach(ReencodeProfile.Preset.allCases) { Text($0.title).tag($0) }
+                ForEach(ReencodeProfile.Preset.allCases) { Text($0 == .high ? "High" : $0.title).tag($0) }
             }
             .pickerStyle(.segmented).labelsHidden()
             .disabled(!status.isStartable)
             if let est = model.after(video) {
-                LabeledContent("Saves", value: (model.isMeasured(video) ? "" : "about ") + DS.size(video.bytes - est))
-                    .foregroundStyle(DS.Color.freed)
+                LabeledContent("Saves") {
+                    Text((model.isMeasured(video) ? "" : "about ") + DS.size(video.bytes - est)).foregroundStyle(DS.Color.freed)
+                }
                     .contentTransition(.numericText())
                     .animation(.snappy, value: est)
             }
