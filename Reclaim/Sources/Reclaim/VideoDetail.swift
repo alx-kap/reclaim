@@ -63,7 +63,7 @@ struct VideoDetail: View {
                     preview
                     Divider()
                     Text("What Happens").font(DS.Font.headline)
-                    StepList(current: status)
+                    StepList(current: status, totalBytes: video.bytes)
                     Divider()
                     kept
                 }
@@ -159,7 +159,8 @@ struct VideoDetail: View {
             case .working(let text, let f):
                 HStack {
                     ProgressRing(fraction: f).frame(width: 16, height: 16)
-                    Text(text).font(.callout).foregroundStyle(.secondary).contentTransition(.opacity)
+                    Text(f.map { "\(text) \(Int(($0 * 100).rounded(.down)))%" } ?? text)
+                        .font(.callout).foregroundStyle(.secondary).monospacedDigit().contentTransition(.opacity)
                     Spacer()
                     Button("Cancel") { model.cancelPreview(video.id) }.buttonStyle(.link)
                 }
@@ -223,6 +224,7 @@ struct VideoDetail: View {
 /// The replace process as a checklist; the current step animates.
 struct StepList: View {
     let current: VideosModel.Status
+    var totalBytes: Int64 = 0
 
     private struct Step: Identifiable {
         let id: Int
@@ -273,7 +275,7 @@ struct StepList: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(step.title).font(.callout.weight(step.id == pos.index ? .semibold : .regular))
                             .foregroundStyle(step.id <= pos.index || pos.index < 0 ? .primary : .secondary)
-                        Text(step.detail).font(DS.Font.label).foregroundStyle(.secondary)
+                        Text(detail(step)).font(DS.Font.label).foregroundStyle(.secondary).monospacedDigit()
                     }
                 }
             }
@@ -287,6 +289,14 @@ struct StepList: View {
             }
         }
         .animation(.snappy, value: pos.index)
+    }
+
+    /// While downloading, the download step shows how far it got.
+    private func detail(_ step: Step) -> String {
+        if step.id == 0, case .working(.downloading, let f?) = current, totalBytes > 0 {
+            return "\(DS.size(Int64(Double(totalBytes) * f))) of \(DS.size(totalBytes)) from iCloud"
+        }
+        return step.detail
     }
 
     @ViewBuilder

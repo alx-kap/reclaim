@@ -10,7 +10,8 @@ public enum OriginalDownloader {
     }
 
     /// Downloads the `.video` resource of a video asset to `directory/<original filename>`.
-    /// `progress` gets 0…1 from iCloud. Throws CancellationError when the task is cancelled.
+    /// `progress` gets 0…1: the larger of iCloud's own figure and the bytes received so far,
+    /// reported in steps of at least 1%. Throws CancellationError when the task is cancelled.
     public static func downloadVideo(localIdentifier: String, to directory: URL,
                                      progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> URL {
         guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [localIdentifier], options: nil).firstObject else {
@@ -25,9 +26,10 @@ public enum OriginalDownloader {
         FileManager.default.createFile(atPath: url.path, contents: nil)
         let handle = try FileHandle(forWritingTo: url)
 
+        let tracker = DownloadProgress(total: ResourceSize.bytes(of: resource) ?? 0, report: progress)
         let options = PHAssetResourceRequestOptions()
         options.isNetworkAccessAllowed = true
-        options.progressHandler = { progress($0) }
+        options.progressHandler = { tracker.cloud($0) }
         let manager = PHAssetResourceManager.default()
         let box = RequestBox()
 
@@ -37,7 +39,7 @@ public enum OriginalDownloader {
                     var writeError: Error?
                     box.id = manager.requestData(for: resource, options: options, dataReceivedHandler: { data in
                         guard writeError == nil else { return }
-                        do { try handle.write(contentsOf: data) } catch { writeError = error }
+                        do { try handle.write(contentsOf: data); tracker.received(Int64(data.count)) } catch { writeError = error }
                     }, completionHandler: { error in
                         if let e = error ?? writeError { c.resume(throwing: e) } else { c.resume() }
                     })
@@ -63,4 +65,35 @@ public enum OriginalDownloader {
     }
 
     private final class RequestBox: @unchecked Sendable { var id: PHAssetResourceDataRequestID? }
+}
+
+/// Merges iCloud's progress with the bytes written so far, never going backwards, and reports
+/// only when it moved by `step` (PhotoKit can call back thousands of times per video).
+final class DownloadProgress: @unchecked Sendable {
+    private let lock = NSLock()
+    private let total: Int64
+    private let step: Double
+    private let report: @Sendable (Double) -> Void
+    private var bytes: Int64 = 0
+    private var cloudFraction = 0.0
+    private var reported = -1.0
+
+    init(total: Int64, step: Double = 0.01, report: @escaping @Sendable (Double) -> Void) {
+        self.total = total; self.step = step; self.report = report
+    }
+
+    func cloud(_ fraction: Double) { update { cloudFraction = max(cloudFraction, fraction) } }
+
+    func received(_ count: Int64) { update { bytes += count } }
+
+    private func update(_ change: () -> Void) {
+        lock.lock()
+        change()
+        let byBytes = total > 0 ? Double(bytes) / Double(total) : 0
+        let value = min(1, max(cloudFraction, byBytes))
+        let send = value - reported >= step || (value >= 1 && reported < 1)
+        if send { reported = value }
+        lock.unlock()
+        if send { report(value) }
+    }
 }

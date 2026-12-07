@@ -175,6 +175,8 @@ struct VideosView: View {
         switch status {
         case .ready(let saved): return "Ready · saves \(DS.size(saved))"
         case .waiting: return "Waiting"
+        case .working(.downloading, let f?) where v.bytes > 0:
+            return "\(DS.size(Int64(Double(v.bytes) * f))) of \(DS.size(v.bytes))"
         case .working(let phase, _): return phaseTitle(phase)
         case .removing: return "Removing original"
         case .undoing: return "Undoing"
@@ -189,7 +191,7 @@ struct VideosView: View {
 
     private func tileStatus(_ status: VideosModel.Status) -> MediaTileStatus {
         switch status {
-        case .working(let phase, _): .working(phaseTitle(phase))
+        case .working(let phase, let f): .working(phaseTitle(phase, f))
         case .removing: .working("Removing")
         case .undoing: .working("Undoing")
         case .ready: .done("Ready")
@@ -339,6 +341,12 @@ struct SummaryLine: View {
         .padding(14)
         .frame(width: 360, alignment: .leading)
     }
+}
+
+/// The phase, with a percentage while one is known (downloading and re-encoding).
+func phaseTitle(_ p: ReplaceEngine.Progress.Phase, _ fraction: Double?) -> String {
+    guard let fraction, p == .downloading || p == .encoding else { return phaseTitle(p) }
+    return "\(phaseTitle(p)) \(Int((fraction * 100).rounded(.down)))%"
 }
 
 func phaseTitle(_ p: ReplaceEngine.Progress.Phase) -> String {
