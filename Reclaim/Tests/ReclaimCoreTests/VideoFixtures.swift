@@ -11,7 +11,8 @@ enum VideoFixtures {
     static let timedMetadataIdentifier = "mdta/com.example.reclaim.test"
 
     static func make(at url: URL, seconds: Double = 1, fps: Int32 = 30, width: Int = 640, height: Int = 360,
-                     bitrate: Int = 20_000_000, audio: Bool = true, timedMetadata: Bool = false) async throws {
+                     bitrate: Int = 20_000_000, audio: Bool = true, timedMetadata: Bool = false,
+                     timecode: Bool = false) async throws {
         try? FileManager.default.removeItem(at: url)
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
         func item(_ key: AVMetadataKey, _ value: String) -> AVMetadataItem {
@@ -60,6 +61,32 @@ enum VideoFixtures {
             writer.add(m)
             metadataAdaptor = AVAssetWriterInputMetadataAdaptor(assetWriterInput: m)
         }
+        // Optional timecode track (`tmcd`, like a camera or editing app writes), referenced by
+        // the video track: one sample holding the start frame number, lasting the whole clip.
+        var timecodeInput: AVAssetWriterInput?
+        var timecodeSample: CMSampleBuffer?
+        if timecode {
+            var fd: CMTimeCodeFormatDescription?
+            CMTimeCodeFormatDescriptionCreate(allocator: nil, timeCodeFormatType: kCMTimeCodeFormatType_TimeCode32,
+                                              frameDuration: CMTime(value: 1, timescale: fps), frameQuanta: UInt32(fps),
+                                              flags: kCMTimeCodeFlag_24HourMax, extensions: nil, formatDescriptionOut: &fd)
+            let t = AVAssetWriterInput(mediaType: .timecode, outputSettings: nil, sourceFormatHint: fd)
+            t.expectsMediaDataInRealTime = false
+            writer.add(t)
+            video.addTrackAssociation(withTrackOf: t, type: AVAssetTrack.AssociationType.timecode.rawValue)
+            timecodeInput = t
+            var frame = Int32(3_600 * Int(fps)).bigEndian            // 01:00:00:00
+            var block: CMBlockBuffer?
+            CMBlockBufferCreateWithMemoryBlock(allocator: nil, memoryBlock: nil, blockLength: 4, blockAllocator: nil,
+                                               customBlockSource: nil, offsetToData: 0, dataLength: 4, flags: 0, blockBufferOut: &block)
+            CMBlockBufferReplaceDataBytes(with: &frame, blockBuffer: block!, offsetIntoDestination: 0, dataLength: 4)
+            var timing = CMSampleTimingInfo(duration: CMTime(seconds: seconds, preferredTimescale: fps),
+                                            presentationTimeStamp: .zero, decodeTimeStamp: .invalid)
+            var size = 4
+            CMSampleBufferCreate(allocator: nil, dataBuffer: block!, dataReady: true, makeDataReadyCallback: nil, refcon: nil,
+                                 formatDescription: fd!, sampleCount: 1, sampleTimingEntryCount: 1, sampleTimingArray: &timing,
+                                 sampleSizeEntryCount: 1, sampleSizeArray: &size, sampleBufferOut: &timecodeSample)
+        }
         writer.startWriting()
         writer.startSession(atSourceTime: .zero)
 
@@ -99,7 +126,22 @@ enum VideoFixtures {
         let videoBox = Box((video, adaptor, pool))
         let audioBox = Box((audioInput, audioBuffers))
         let metadataBox = Box(metadataAdaptor)
+        let timecodeBox = Box((timecodeInput, timecodeSample))
         await withTaskGroup(of: Void.self) { group in
+            group.addTask {
+                let (input, sample) = timecodeBox.value
+                guard let input, let sample else { return }
+                await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+                    var done = false
+                    input.requestMediaDataWhenReady(on: DispatchQueue(label: "fixture.timecode")) {
+                        guard !done, input.isReadyForMoreMediaData else { return }
+                        done = true
+                        input.append(sample)
+                        input.markAsFinished()
+                        c.resume()
+                    }
+                }
+            }
             group.addTask {
                 await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
                     var i = 0

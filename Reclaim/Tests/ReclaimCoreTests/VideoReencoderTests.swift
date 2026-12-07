@@ -152,6 +152,47 @@ private func metadataValue(_ url: URL, _ key: AVMetadataKey) async throws -> Str
     #expect(values == ["group 0", "group 1", "group 2", "group 3"])
 }
 
+/// Camera and editing-app clips carry a timecode track (`tmcd`) that the video track points at;
+/// it used to be dropped, which the replace engine's file check refuses.
+@Test func timecodeTrackIsCarriedWithItsAssociation() async throws {
+    let dir = try VideoFixtures.tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let src = dir.appending(path: "src.mov"), out = dir.appending(path: "out.mov")
+    try await VideoFixtures.make(at: src, seconds: 2, timecode: true)
+    #expect(try await AVURLAsset(url: src).loadTracks(withMediaType: .timecode).count == 1)
+    let result = try await VideoReencoder.encode(src, to: out, settings: .init(preset: .balanced))
+    #expect(result.droppedTracks.isEmpty)
+
+    let asset = AVURLAsset(url: out)
+    let timecode = try #require(try await asset.loadTracks(withMediaType: .timecode).first)
+    let video = try #require(try await asset.loadTracks(withMediaType: .video).first)
+    #expect(try await video.loadAssociatedTracks(ofType: .timecode).map(\.trackID) == [timecode.trackID])
+
+    let reader = try AVAssetReader(asset: asset)
+    let output = AVAssetReaderTrackOutput(track: timecode, outputSettings: nil)
+    reader.add(output)
+    reader.startReading()
+    var block: CMBlockBuffer?
+    while block == nil, let sample = output.copyNextSampleBuffer() { block = CMSampleBufferGetDataBuffer(sample) }
+    let data = try #require(block)
+    var frame: Int32 = 0
+    CMBlockBufferCopyDataBytes(data, atOffset: 0, dataLength: 4, destination: &frame)
+    #expect(Int32(bigEndian: frame) == 3_600 * 30)
+}
+
+/// A preview sample of a clip with timecode encodes fine (timecode is left out of samples).
+@Test func timeRangeWithTimecodeEncodes() async throws {
+    let dir = try VideoFixtures.tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let src = dir.appending(path: "src.mov"), out = dir.appending(path: "clip.mov")
+    try await VideoFixtures.make(at: src, seconds: 3, timecode: true)
+    var s = VideoReencoder.Settings(preset: .balanced)
+    s.maximumOutputRatio = 100
+    s.timeRange = CMTimeRange(start: CMTime(seconds: 1, preferredTimescale: 600), duration: CMTime(seconds: 1, preferredTimescale: 600))
+    let result = try await VideoReencoder.encode(src, to: out, settings: s)
+    #expect(result.droppedTracks.isEmpty)
+}
+
 @Test func timeRangeEncodesOnlyThatPart() async throws {
     let dir = try VideoFixtures.tempDir()
     defer { try? FileManager.default.removeItem(at: dir) }

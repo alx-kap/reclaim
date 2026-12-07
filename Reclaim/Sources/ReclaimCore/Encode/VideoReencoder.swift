@@ -70,6 +70,9 @@ public enum VideoReencoder {
         guard let videoTrack = tracks.first(where: { $0.mediaType == .video }) else { throw VideoInfo.ProbeError.noVideoTrack }
         let audioTracks = tracks.filter { $0.mediaType == .audio }
         let metadataTracks = tracks.filter { $0.mediaType == .metadata }
+        // Timecode (`tmcd`, from cameras and editing apps): one sample for the whole clip.
+        // Left out of time-range samples (previews), which are never checked for tracks.
+        let timecodeTracks = settings.timeRange == nil ? tracks.filter { $0.mediaType == .timecode } : []
         let (natural, transform) = try await videoTrack.load(.naturalSize, .preferredTransform)
         let metadata = try await asset.load(.metadata)
 
@@ -139,7 +142,8 @@ public enum VideoReencoder {
 
         // Timed metadata (orientation changes, detected faces, live-photo-info, scene illuminance,
         // segments): passthrough, keeping the track associations to the video track.
-        var dropped = tracks.filter { $0 != videoTrack && $0.mediaType != .audio && $0.mediaType != .metadata }
+        let carried: Set<AVMediaType> = [.audio, .metadata, .timecode]
+        var dropped = tracks.filter { $0 != videoTrack && !carried.contains($0.mediaType) }
             .map(\.mediaType.rawValue)
         for track in metadataTracks {
             let hint = try await track.load(.formatDescriptions).first
@@ -155,6 +159,23 @@ public enum VideoReencoder {
                    inp.canAddTrackAssociation(withTrackOf: videoIn, type: type.rawValue) {
                     inp.addTrackAssociation(withTrackOf: videoIn, type: type.rawValue)
                 }
+            }
+            pairs.append((out, inp))
+        }
+
+        // Timecode: passthrough, and the video track points at it again (`tmcd` association).
+        let videoTimecodes = Set(try await videoTrack.loadAssociatedTracks(ofType: .timecode).map(\.trackID))
+        for track in timecodeTracks {
+            let hint = try await track.load(.formatDescriptions).first
+            let out = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
+            let inp = AVAssetWriterInput(mediaType: .timecode, outputSettings: nil, sourceFormatHint: hint)
+            inp.expectsMediaDataInRealTime = false
+            guard reader.canAdd(out), writer.canAdd(inp) else { dropped.append(track.mediaType.rawValue); continue }
+            reader.add(out)
+            writer.add(inp)
+            let type = AVAssetTrack.AssociationType.timecode.rawValue
+            if videoTimecodes.contains(track.trackID), videoIn.canAddTrackAssociation(withTrackOf: inp, type: type) {
+                videoIn.addTrackAssociation(withTrackOf: inp, type: type)
             }
             pairs.append((out, inp))
         }
