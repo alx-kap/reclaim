@@ -245,6 +245,10 @@ struct VideosView: View {
             } else {
                 Text("\(n) selected · saves \(Text(DS.size(saving)).bold().foregroundStyle(Color.primary))")
                     .foregroundStyle(DS.Color.secondaryText)
+                if n > 0 {
+                    Button("Deselect All") { model.deselectAll() }.buttonStyle(.link)
+                        .keyboardShortcut("a", modifiers: [.command, .shift])
+                }
             }
             Spacer()
             Button(n > 0 ? "Shrink \(n) Video\(n == 1 ? "" : "s")" : (model.canResume ? "Resume" : "Shrink Videos")) {

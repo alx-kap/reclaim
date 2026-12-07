@@ -70,7 +70,6 @@ final class VideosModel {
     private var runTask: Task<Void, Never>?
     private var previewTasks: [String: Task<Void, Never>] = [:]
     private var journalToAsset: [Int64: String] = [:]
-    private var didAutoCheck = false
     private let journal = try? ReplaceJournal()
 
     // MARK: Sorting and filters
@@ -143,6 +142,9 @@ final class VideosModel {
     func status(of id: String) -> Status { status[id] ?? .idle }
 
     /// Checked videos that haven't been started.
+    /// Unchecks every video that hasn't started; ones being worked on keep their state.
+    func deselectAll() { checked = checked.filter { !status(of: $0).isStartable } }
+
     var selectedIdle: [VideoCandidate] { eligible.filter { checked.contains($0.id) && status(of: $0.id).isStartable } }
     /// Checked videos, whatever their state: the header's totals follow them through the run.
     var selectedAll: [VideoCandidate] { eligible.filter { checked.contains($0.id) || !status(of: $0.id).isStartable } }
@@ -232,10 +234,6 @@ final class VideosModel {
         if let (kind, ids) = summarize, !isRunning, !isRemoving {
             summarize = nil
             summary = makeSummary(kind, ids, items)
-        }
-        if !didAutoCheck {
-            didAutoCheck = true
-            checked = ReencodeCandidates.preselected(allEligible.filter { status(of: $0.id).isIdle })
         }
     }
 

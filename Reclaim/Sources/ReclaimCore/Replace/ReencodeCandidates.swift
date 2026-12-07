@@ -84,13 +84,6 @@ public enum ReencodeCandidates {
         return members
     }
 
-    /// What starts selected. CLAUDE.md → Safety rules: favorites and items in the person's own
-    /// albums may be offered, never pre-checked. (Hidden items aren't visible to PhotoKit and
-    /// edited ones are excluded by the engine.)
-    public static func preselected(_ candidates: [VideoCandidate]) -> Set<String> {
-        Set(candidates.filter { $0.excludedBecause == nil && !$0.isFavorite && $0.otherAlbumCount == 0 }.map(\.id))
-    }
-
     private static func otherAlbums(_ a: PHAsset) -> Int {
         var n = 0
         PHAssetCollection.fetchAssetCollectionsContaining(a, with: .album, options: nil).enumerateObjects { c, _, _ in
