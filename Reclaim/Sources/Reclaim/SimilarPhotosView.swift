@@ -58,8 +58,10 @@ struct SimilarPhotosView: View {
         let lists = lists
         let order = lists.videos + lists.photos
         return JobScreen(title: "Similar Photos", heroValue: DS.size(model.possibleBytes), heroLabel: "you can free up") {
-            StatusTag(text: "Test albums only", kind: .pending).fixedSize()
-                .help("For now Reclaim only removes test copies in “\(TestSetGuard.albumTitle)”. You can review everything.")
+            if !TestSetGuard.isLifted {
+                StatusTag(text: "Test albums only", kind: .pending).fixedSize()
+                    .help("For now Reclaim only removes test copies in “\(TestSetGuard.albumTitle)”. You can review everything.")
+            }
             Picker("Show", selection: $showsDone.animation(.snappy)) {
                 Text("To Review (\(model.toReviewCount.formatted()))").tag(false)
                 Text("Done (\(model.doneCount.formatted()))").tag(true)

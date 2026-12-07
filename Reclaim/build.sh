@@ -1,5 +1,9 @@
 #!/bin/zsh
-# Builds Reclaim.app into ./build. Pass --universal for an Apple silicon + Intel build.
+# Builds Reclaim.app (dev build) into ~/Library/Caches/Reclaim/build.
+#   --universal  Apple silicon + Intel.
+#   --release    Public release build (used by ../release.sh): compiled with RECLAIM_RELEASE,
+#                which lifts TestSetGuard so Reclaim works on the whole library, always
+#                ad-hoc signed, into ~/Library/Caches/Reclaim/release. Dev builds never set it.
 #
 # Signing: macOS privacy permissions (Photos, Full Disk Access, Contacts) are tied to the
 # app's code signature. An ad-hoc signature changes on every build, so macOS forgets those
@@ -11,15 +15,29 @@ cd "$(dirname "$0")"
 
 # Build outside iCloud Drive: its extended attributes make codesign fail,
 # and build products shouldn't sync (or count against iCloud storage).
-SCRATCH=~/Library/Caches/Reclaim/swiftpm
+UNIVERSAL=0 RELEASE=0
+for arg in "$@"; do
+  case "$arg" in
+    --universal) UNIVERSAL=1 ;;
+    --release) RELEASE=1 ;;
+    *) echo "Unknown option: $arg" >&2; exit 1 ;;
+  esac
+done
+if (( RELEASE )); then
+  SCRATCH=~/Library/Caches/Reclaim/swiftpm-release
+  APP=~/Library/Caches/Reclaim/release/Reclaim.app
+else
+  SCRATCH=~/Library/Caches/Reclaim/swiftpm
+  APP=~/Library/Caches/Reclaim/build/Reclaim.app
+fi
 FLAGS=(-c release --scratch-path "$SCRATCH")
-[[ "${1:-}" == "--universal" ]] && FLAGS+=(--arch arm64 --arch x86_64)
+(( UNIVERSAL )) && FLAGS+=(--arch arm64 --arch x86_64)
+(( RELEASE )) && FLAGS+=(-Xswiftc -DRECLAIM_RELEASE)
 swift build "${FLAGS[@]}"
 BIN="$(swift build "${FLAGS[@]}" --show-bin-path)/Reclaim"
 
 # The bundle also lives outside iCloud Drive: iCloud re-adds com.apple.FinderInfo to
 # bundle folders inside it, and codesign rejects that ("detritus not allowed").
-APP=~/Library/Caches/Reclaim/build/Reclaim.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/"
@@ -27,7 +45,8 @@ cp Support/Info.plist "$APP/Contents/"
 xattr -cr "$APP"
 
 SIGN_ID="${RECLAIM_SIGN_ID:-}"
-if [[ -z "$SIGN_ID" ]] && security find-identity -p codesigning 2>/dev/null | grep -q '"Reclaim Dev"'; then
+(( RELEASE )) && SIGN_ID=""
+if (( ! RELEASE )) && [[ -z "$SIGN_ID" ]] && security find-identity -p codesigning 2>/dev/null | grep -q '"Reclaim Dev"'; then
   SIGN_ID="Reclaim Dev"
 fi
 if [[ -n "$SIGN_ID" ]]; then
@@ -35,6 +54,6 @@ if [[ -n "$SIGN_ID" ]]; then
   echo "Signed with \"$SIGN_ID\""
 else
   codesign --force --sign - "$APP"
-  echo "Ad-hoc signed: macOS will ask for permissions again after each rebuild (see docs/DEVELOPMENT.md)."
+  (( RELEASE )) && echo "Ad-hoc signed (release)" || echo "Ad-hoc signed: macOS will ask for permissions again after each rebuild (see docs/DEVELOPMENT.md)."
 fi
 echo "Built $APP"

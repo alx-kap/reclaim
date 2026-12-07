@@ -10,7 +10,8 @@ Reclaim is a native macOS app (SwiftUI, Swift 6 toolchain, macOS 15+) that helps
 
 ## Build & test
 ```bash
-cd Reclaim && ./build.sh          # builds ~/Library/Caches/Reclaim/build/Reclaim.app
+cd Reclaim && ./build.sh          # dev build, guard on: ~/Library/Caches/Reclaim/build/Reclaim.app
+./release.sh                      # public build, guard lifted: ~/Library/Caches/Reclaim/dist/Reclaim.zip
 open ~/Library/Caches/Reclaim/build/Reclaim.app
 cd Reclaim && swift test --scratch-path ~/Library/Caches/Reclaim/swiftpm-test
 ```
@@ -31,7 +32,7 @@ SwiftPM scratch paths live in `~/Library/Caches/Reclaim/` because this repo is i
 - The author's own library is large (≈400 GB Photos, ≈217 GB Messages). Destructive features (replace, delete) may only touch (decided by the author 2026-12-04; DEVELOPMENT.md explains how):
   - **imported test copies in the "Reclaim Test" album** that are in the test-set registry Reclaim wrote when it imported them, and
   - **the author's trial set:** videos the author put in the **"Reclaim Trial"** album themselves, at most 25 originals, for the M3 20-video run (plus Reclaim's replacements of them).
-  The `TestSetGuard` in code enforces it before every change. Never add items to "Reclaim Trial" yourself, never weaken or bypass the guard, and never raise the limit without the author asking. Lifting it for the whole library is a release decision for the author.
+  The `TestSetGuard` in code enforces it before every change. Never add items to "Reclaim Trial" yourself, never weaken or bypass the guard, and never raise the limit without the author asking. The author lifted it for public release builds only (2026-12-07, M9): `release.sh` compiles with `RECLAIM_RELEASE`, which sets `TestSetGuard.isLifted`. Dev builds (`build.sh`) and tests must stay locked; never define that flag anywhere else.
 
 ## Conventions
 - Sizes shown to users use decimal units (`ByteFormat.string`), matching Apple's iCloud figures.

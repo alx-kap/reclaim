@@ -46,8 +46,10 @@ struct ClutterView: View {
     private var overview: some View {
         let total = ClutterCategory.allCases.reduce(Int64(0)) { $0 + model.bytes(.category($1)) }
         return JobScreen(title: "Clutter", heroValue: DS.size(total), heroLabel: "to look through") {
-            StatusTag(text: "Test albums only", kind: .pending).fixedSize()
-                .help("For now Reclaim only deletes test copies in “\(TestSetGuard.albumTitle)”. You can go through everything.")
+            if !TestSetGuard.isLifted {
+                StatusTag(text: "Test albums only", kind: .pending).fixedSize()
+                    .help("For now Reclaim only deletes test copies in “\(TestSetGuard.albumTitle)”. You can go through everything.")
+            }
         } content: {
             VStack(alignment: .leading, spacing: DS.Space.section) {
                 VStack(alignment: .leading, spacing: DS.Space.l) {

@@ -62,8 +62,10 @@ struct VideosView: View {
 
     private var controls: some View {
         HStack(spacing: DS.Space.m) {
-            StatusTag(text: "Test albums only", kind: .pending).fixedSize()
-                .help("Reclaim only changes test copies in “\(TestSetGuard.albumTitle)” and up to \(TestSetGuard.trialLimit) videos you put in “\(TestSetGuard.trialAlbumTitle)”.")
+            if !TestSetGuard.isLifted {
+                StatusTag(text: "Test albums only", kind: .pending).fixedSize()
+                    .help("Reclaim only changes test copies in “\(TestSetGuard.albumTitle)” and up to \(TestSetGuard.trialLimit) videos you put in “\(TestSetGuard.trialAlbumTitle)”.")
+            }
             Text("Quality").font(DS.Font.body).foregroundStyle(DS.Color.secondaryText).fixedSize()
             Picker("Quality", selection: $model.defaultPreset.animation(.snappy)) {
                 ForEach(ReencodeProfile.Preset.allCases) { Text($0.title).tag($0) }
@@ -76,7 +78,7 @@ struct VideosView: View {
 
     private var noVideos: some View {
         ContentUnavailableView("No videos to shrink", systemImage: "video",
-                               description: Text("Add videos to an album named “\(TestSetGuard.trialAlbumTitle)” in Photos."))
+                               description: TestSetGuard.isLifted ? nil : Text("Add videos to an album named “\(TestSetGuard.trialAlbumTitle)” in Photos."))
             .padding(.vertical, 60)
     }
 

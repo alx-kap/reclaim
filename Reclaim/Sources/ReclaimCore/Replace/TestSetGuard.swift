@@ -8,7 +8,18 @@ import Photos
 ///   most `trialLimit` originals (decided 2026-12-04 for the M3 20-video run), plus the
 ///   replacements Reclaim made of them (registered, and in the album via album carry-over).
 /// Nothing else in the library passes. Never bypass this.
+///
+/// Public release builds (`release.sh`, compiled with `-D RECLAIM_RELEASE`) lift the lock: the
+/// author decided on 2026-12-07 (M9) that those builds work on the whole library, still behind
+/// Reclaim's own confirmation step and Apple's. Dev builds (`build.sh`) never define the flag,
+/// so they stay locked to the test and trial albums.
 public enum TestSetGuard {
+    #if RECLAIM_RELEASE
+    public static let isLifted = true
+    #else
+    public static let isLifted = false
+    #endif
+
     public static let albumTitle = "Reclaim Test"
     public static let secondAlbumTitle = "Reclaim Test B"
     public static let trialAlbumTitle = "Reclaim Trial"
@@ -41,7 +52,7 @@ public enum TestSetGuard {
     /// Throws unless every identifier passes. Call it immediately before each `performChanges`
     /// that replaces or deletes, and when planning.
     public static func check(_ ids: [String], registry: TestSetRegistry = .init()) throws {
-        guard !ids.isEmpty else { return }
+        guard !ids.isEmpty, !isLifted else { return }
         let testAlbums = userAlbums(titled: albumTitle), trialAlbums = userAlbums(titled: trialAlbumTitle)
         guard !testAlbums.isEmpty || !trialAlbums.isEmpty else { throw GuardError.noTestAlbum }
         let entries = try registry.load()
@@ -59,6 +70,7 @@ public enum TestSetGuard {
     /// The identifiers that would pass `check` right now: for showing what a screen may change.
     /// Never a substitute for `check`, which still runs before every change.
     public static func allowed(_ ids: [String], registry: TestSetRegistry = .init()) -> Set<String> {
+        if isLifted { return Set(ids) }
         let testAlbums = userAlbums(titled: albumTitle), trialAlbums = userAlbums(titled: trialAlbumTitle)
         guard !testAlbums.isEmpty || !trialAlbums.isEmpty, let entries = try? registry.load() else { return [] }
         var trial = members(of: trialAlbums)

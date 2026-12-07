@@ -29,27 +29,28 @@ public struct VideoCandidate: Sendable, Identifiable, Hashable {
 
 public enum ReencodeCandidates {
     /// Where candidates come from: the guarded test set and the author's trial album
-    /// (CLAUDE.md → Safety rules); the whole library is a release decision for the author.
-    public enum Scope: Sendable { case testSet }
+    /// (CLAUDE.md → Safety rules), or every video in the library in release builds
+    /// (`TestSetGuard.isLifted`).
+    public enum Scope: Sendable { case testSet, library }
+
+    public static var defaultScope: Scope { TestSetGuard.isLifted ? .library : .testSet }
 
     /// Videos in scope, newest first. Items Reclaim already re-encoded are excluded.
-    public static func load(scope: Scope = .testSet, journal: ReplaceJournal, registry: TestSetRegistry = .init()) throws -> [VideoCandidate] {
-        let registered = Set(try registry.load().map(\.localIdentifier))
+    /// The library scope leaves out videos at 720p or lower, which are never worth shrinking.
+    public static func load(scope: Scope = defaultScope, journal: ReplaceJournal, registry: TestSetRegistry = .init()) throws -> [VideoCandidate] {
         let replacements = Set(try journal.items().compactMap(\.newID))
         var members: [PHAsset] = []
         var seen = Set<String>()
         let opts = PHFetchOptions()
         opts.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
-        for album in TestSetGuard.userAlbums(titled: TestSetGuard.albumTitle) {
-            PHAsset.fetchAssets(in: album, options: opts).enumerateObjects { a, _, _ in
-                if registered.contains(a.localIdentifier), seen.insert(a.localIdentifier).inserted { members.append(a) }
+        switch scope {
+        case .library:
+            PHAsset.fetchAssets(with: .video, options: opts).enumerateObjects { a, _, _ in
+                guard ReencodeProfile.Resolution(width: a.pixelWidth, height: a.pixelHeight).isSupported else { return }
+                if seen.insert(a.localIdentifier).inserted { members.append(a) }
             }
-        }
-        // The author's trial album: every video in it (they chose them), plus our replacements.
-        for album in TestSetGuard.userAlbums(titled: TestSetGuard.trialAlbumTitle) {
-            PHAsset.fetchAssets(in: album, options: opts).enumerateObjects { a, _, _ in
-                if a.mediaType == .video, seen.insert(a.localIdentifier).inserted { members.append(a) }
-            }
+        case .testSet:
+            members = try testSetMembers(registry: registry, options: opts)
         }
         let engine = ReplaceEngine(journal: journal, registry: registry)
         return members.map { a in
@@ -63,6 +64,24 @@ public enum ReencodeCandidates {
                 filename: video?.originalFilename ?? "", excludedBecause: reason,
                 otherAlbumCount: otherAlbums(a))
         }
+    }
+
+    private static func testSetMembers(registry: TestSetRegistry, options opts: PHFetchOptions) throws -> [PHAsset] {
+        let registered = Set(try registry.load().map(\.localIdentifier))
+        var members: [PHAsset] = []
+        var seen = Set<String>()
+        for album in TestSetGuard.userAlbums(titled: TestSetGuard.albumTitle) {
+            PHAsset.fetchAssets(in: album, options: opts).enumerateObjects { a, _, _ in
+                if registered.contains(a.localIdentifier), seen.insert(a.localIdentifier).inserted { members.append(a) }
+            }
+        }
+        // The author's trial album: every video in it (they chose them), plus our replacements.
+        for album in TestSetGuard.userAlbums(titled: TestSetGuard.trialAlbumTitle) {
+            PHAsset.fetchAssets(in: album, options: opts).enumerateObjects { a, _, _ in
+                if a.mediaType == .video, seen.insert(a.localIdentifier).inserted { members.append(a) }
+            }
+        }
+        return members
     }
 
     /// What starts selected. CLAUDE.md → Safety rules: favorites and items in the person's own

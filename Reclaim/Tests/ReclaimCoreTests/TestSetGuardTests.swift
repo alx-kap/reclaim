@@ -46,3 +46,9 @@ import Testing
     let ids = Set(TestSetImporter.testMaterial(entries).map(\.localIdentifier))
     #expect(ids == ["copy1", "rep-of-copy1", "rep-of-rep", "similar"])
 }
+
+/// Only release.sh builds (RECLAIM_RELEASE) lift the guard; tests and dev builds stay locked.
+@Test func guardIsLockedOutsideReleaseBuilds() {
+    #expect(!TestSetGuard.isLifted)
+    #expect(ReencodeCandidates.defaultScope == .testSet)
+}
