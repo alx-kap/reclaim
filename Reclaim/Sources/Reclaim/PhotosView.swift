@@ -309,19 +309,28 @@ private extension String {
 
 /// A large look at one item: photos at full size, videos streamed from the library and playing.
 struct AssetPreview: View {
-    let asset: AssetRecord
+    let id: String
+    let isVideo: Bool
+    let bytes: Int64
+    let date: Date?
     @State private var image: CGImage?
     @State private var player = AVPlayer()
     @State private var videoReady = false
     @Environment(\.dismiss) private var dismiss
 
-    private var isVideo: Bool { asset.mediaKind == .video }
+    init(asset: AssetRecord) {
+        self.init(id: asset.localIdentifier, isVideo: asset.mediaKind == .video, bytes: asset.knownBytes, date: asset.creationDate)
+    }
+
+    init(id: String, isVideo: Bool, bytes: Int64, date: Date?) {
+        self.id = id; self.isVideo = isVideo; self.bytes = bytes; self.date = date
+    }
 
     var body: some View {
         VStack(spacing: DS.Space.l) {
             HStack(alignment: .firstTextBaseline, spacing: DS.Space.m) {
-                Text(DS.size(asset.knownBytes)).font(DS.Font.headline).monospacedDigit()
-                Text(asset.creationDate?.formatted(date: .long, time: .shortened) ?? "")
+                Text(DS.size(bytes)).font(DS.Font.headline).monospacedDigit()
+                Text(date?.formatted(date: .long, time: .shortened) ?? "")
                     .font(DS.Font.body).foregroundStyle(DS.Color.secondaryText)
                 Spacer()
                 Button("Done") { dismiss() }.primaryAction().keyboardShortcut(.defaultAction)
@@ -340,13 +349,13 @@ struct AssetPreview: View {
         .padding(DS.Space.xl)
         .frame(minWidth: 900, idealWidth: 1100, minHeight: 700, idealHeight: 820)
         .task {
-            if isVideo, let a = try? await PhotosVideo.asset(asset.localIdentifier, preview: true), !Task.isCancelled {
+            if isVideo, let a = try? await PhotosVideo.asset(id, preview: true), !Task.isCancelled {
                 player.replaceCurrentItem(with: AVPlayerItem(asset: a))
                 videoReady = true
                 player.play()
             }
             if image == nil, !videoReady {
-                image = await PhotoLibraryAccess.thumbnail(localIdentifier: asset.localIdentifier, pixels: 2000)
+                image = await PhotoLibraryAccess.thumbnail(localIdentifier: id, pixels: 2000)
             }
         }
         .background { if isVideo { SpacePlaysVideo(player: videoReady ? player : nil) } }

@@ -8,12 +8,8 @@ struct VideoDetail: View {
     @Bindable var model: VideosModel
     let video: VideoCandidate
     @State private var comparing = false
+    @State private var playing = false
     @State private var confirmUndo = false
-
-    private var playbackAsset: AVAsset? {
-        if case .ready(let a, _, _) = model.playback[video.id] { return a }
-        return nil
-    }
 
     private var fullReady: (AVAsset, AVAsset, Int64)? {
         if case .ready(let o, let n, let b) = model.fullCompare[video.id] { return (o, n, b) }
@@ -24,11 +20,16 @@ struct VideoDetail: View {
         let status = model.status(of: video.id)
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Thumbnail(id: video.id, pixels: 800)
-                    .clipShape(RoundedRectangle(cornerRadius: DS.Radius.tile))
-                    .aspectRatio(CGFloat(max(video.pixelWidth, 1)) / CGFloat(max(video.pixelHeight, 1)), contentMode: .fit)
-                    .frame(maxHeight: 260)
-                    .frame(maxWidth: .infinity)
+                Button { playing = true } label: {
+                    Thumbnail(id: video.id, pixels: 800)
+                        .overlay { Image(systemName: "play.fill").font(.system(size: 22)).floatingControl(size: 56) }
+                        .clipShape(RoundedRectangle(cornerRadius: DS.Radius.tile))
+                        .aspectRatio(CGFloat(max(video.pixelWidth, 1)) / CGFloat(max(video.pixelHeight, 1)), contentMode: .fit)
+                        .frame(maxHeight: 260)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Play")
 
                 Text(DS.size(video.bytes)).font(.system(size: 28, weight: .bold))
                 if let d = video.creationDate { LabeledContent("Date", value: d.formatted(date: .long, time: .shortened)) }
@@ -38,22 +39,6 @@ struct VideoDetail: View {
                     Label(why, systemImage: "info.circle").font(DS.Font.body).foregroundStyle(DS.Color.secondaryText)
                 } else if let saved = model.shrunk[video.id] {
                     Label("Made smaller · \(DS.size(saved)) saved", systemImage: "checkmark.seal.fill").font(DS.Font.bodyStrong).foregroundStyle(DS.Color.freed)
-                    HStack {
-                        Button {
-                            model.loadPlayback(video.id)
-                        } label: {
-                            if case .loading = model.playback[video.id] {
-                                HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Loading…") }
-                            } else {
-                                Label("Play", systemImage: "play.fill")
-                            }
-                        }
-                        .disabled({ if case .loading = model.playback[video.id] { true } else { false } }())
-                        .help("The original is in Recently Deleted, so only the new copy can be played.")
-                    }
-                    if case .failed(let e) = model.playback[video.id] {
-                        Label("Couldn't load: \(e)", systemImage: "exclamationmark.triangle").font(DS.Font.label).foregroundStyle(.orange)
-                    }
                 } else {
                     if case .ready = status { readyActions }
                     quality(status)
@@ -83,11 +68,8 @@ struct VideoDetail: View {
                              footnote: "Both played from your library. Nothing is removed until you choose Remove Originals.")
             }
         }
-        .sheet(isPresented: Binding(get: { playbackAsset != nil }, set: { if !$0 { model.closePlayback(video.id) } })) {
-            if let asset = playbackAsset {
-                PlayerSheet(title: video.creationDate?.formatted(date: .long, time: .shortened) ?? video.filename,
-                            subtitle: "Shrunk copy · \(bytes(video.bytes))", asset: asset)
-            }
+        .sheet(isPresented: $playing) {
+            AssetPreview(id: video.id, isVideo: true, bytes: video.bytes, date: video.creationDate)
         }
         .confirmationDialog("Undo this video?", isPresented: $confirmUndo) {
             Button("Delete the New Copy, Keep the Original") { model.undo(video.id) }
@@ -368,35 +350,6 @@ struct CompareSheet: View {
                 pan = CGSize(width: dragStart.width + v.translation.width, height: dragStart.height + v.translation.height)
             }.onEnded { _ in dragStart = pan })
         }
-    }
-}
-
-/// One video from the library, full length, in AVKit's player.
-struct PlayerSheet: View {
-    let title: String
-    let subtitle: String
-    let asset: AVAsset
-    @Environment(\.dismiss) private var dismiss
-    @State private var player = AVPlayer()
-
-    var body: some View {
-        VStack(spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(title).font(.title3.bold())
-                Text(subtitle).foregroundStyle(.secondary)
-                Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
-            }
-            SystemPlayerView(player: player)
-                .background(SpacePlaysVideo(player: player))
-        }
-        .padding(16)
-        .frame(minWidth: 800, minHeight: 640)
-        .onAppear {
-            player.replaceCurrentItem(with: AVPlayerItem(asset: asset))
-            player.play()
-        }
-        .onDisappear { player.pause() }
     }
 }
 

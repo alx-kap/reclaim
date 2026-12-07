@@ -359,23 +359,6 @@ final class VideosModel {
 
     func closeFullCompare(_ id: String) { fullCompare[id] = nil }
 
-    /// Plays one video from Photos (used for shrunk videos, whose original is gone).
-    private(set) var playback: [String: FullCompareState] = [:]
-
-    func loadPlayback(_ id: String) {
-        playback[id] = .loading
-        Task {
-            do {
-                let a = try await PhotosVideo.asset(id)
-                playback[id] = .ready(original: a, new: a, newBytes: 0)
-            } catch {
-                playback[id] = .failed(error.localizedDescription)
-            }
-        }
-    }
-
-    func closePlayback(_ id: String) { playback[id] = nil }
-
     /// Deletes the new copy and keeps the original (Photos asks to confirm).
     func undo(_ id: String) {
         guard let journal, let item = try? journal.latest(forSource: id) else { return }
