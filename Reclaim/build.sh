@@ -42,6 +42,11 @@ BIN="$(swift build "${FLAGS[@]}" --show-bin-path)/Reclaim"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/"
+# SwiftPM's link records SDK 15.0 (the deployment target) instead of the SDK it built with,
+# so macOS runs the app in compatibility mode without Liquid Glass. Write the real SDK version.
+SDK_VERSION="$(xcrun --sdk macosx --show-sdk-version)"
+xcrun vtool -set-build-version macos 15.0 "$SDK_VERSION" -replace \
+  -output "$APP/Contents/MacOS/Reclaim" "$APP/Contents/MacOS/Reclaim"
 cp Support/Info.plist "$APP/Contents/"
 xattr -cr "$APP"
 

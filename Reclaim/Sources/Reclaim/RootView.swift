@@ -81,12 +81,10 @@ struct MainView: View {
                 case .history: HistoryView()
                 }
             }
-            // A short fade between screens instead of a hard cut.
+            // Screens switch instantly, as in System Settings and Finder. (A crossfade showed
+            // both pages, toolbar items and all, overlapping mid-switch.)
             .id(nav.section)
-            .transition(.opacity)
         }
-        .animation(.easeOut(duration: 0.18), value: nav.section)
-        .navigationTitle("")
         .onAppear {
             model.start()
             videos.refresh()
@@ -177,11 +175,10 @@ struct ScanStatusFooter: View {
     }
 }
 
-/// The sidebar: quiet icons, a soft selection fill and short fades instead of the stock source
-/// list. Up/down arrows move the selection when the sidebar has focus.
+/// The sidebar: the system source list, so selection, keyboard navigation and the
+/// Liquid Glass sidebar (macOS 26) all come from macOS.
 struct Sidebar: View {
     @Binding var selection: SidebarItem?
-    @FocusState private var focused: Bool
 
     private let groups: [(title: String?, items: [SidebarItem])] = [
         (nil, [.home]),
@@ -191,75 +188,17 @@ struct Sidebar: View {
     ]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 2) {
-                ForEach(Array(groups.enumerated()), id: \.offset) { index, group in
-                    if let title = group.title {
-                        Text(title)
-                            .font(DS.Font.sidebarSection)
-                            .foregroundStyle(DS.Color.secondaryText)
-                            .padding(.horizontal, DS.Space.m)
-                            .padding(.top, DS.Space.xl)
-                            .padding(.bottom, DS.Space.xs)
-                    } else if index > 0 {
-                        Spacer().frame(height: DS.Space.m)
-                    }
+        List(selection: $selection) {
+            ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
+                Section {
                     ForEach(group.items) { item in
-                        SidebarRow(item: item, isSelected: selection == item) { selection = item }
+                        Label(item.title, systemImage: item.symbol).tag(item)
                     }
+                } header: {
+                    if let title = group.title { Text(title) }
                 }
             }
-            .padding(.horizontal, DS.Space.s)
-            .padding(.top, DS.Space.s)
-            Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .focusable()
-        .focusEffectDisabled()
-        .focused($focused)
-        .onMoveCommand { direction in
-            let all = groups.flatMap(\.items)
-            guard let current = selection.flatMap({ all.firstIndex(of: $0) }) else { return }
-            switch direction {
-            case .up: selection = all[max(current - 1, 0)]
-            case .down: selection = all[min(current + 1, all.count - 1)]
-            default: break
-            }
-        }
-    }
-}
-
-private struct SidebarRow: View {
-    let item: SidebarItem
-    let isSelected: Bool
-    let action: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: DS.Space.m) {
-                Image(systemName: item.symbol)
-                    .font(.system(size: 15, weight: .regular))
-                    .foregroundStyle(isSelected ? Color.primary : DS.Color.secondaryText)
-                    .frame(width: 22)
-                Text(item.title)
-                    .font(DS.Font.sidebarRow)
-                    .foregroundStyle(Color.primary)
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, DS.Space.m)
-            .frame(height: 34)
-            .background(
-                RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous)
-                    .fill(isSelected ? Color.primary.opacity(0.10) : hovering ? Color.primary.opacity(0.05) : .clear)
-            )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .animation(.easeOut(duration: 0.15), value: hovering)
-        .animation(.easeOut(duration: 0.2), value: isSelected)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .listStyle(.sidebar)
     }
 }

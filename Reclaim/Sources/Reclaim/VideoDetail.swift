@@ -128,12 +128,9 @@ struct VideoDetail: View {
     private func quality(_ status: VideosModel.Status) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Quality").font(DS.Font.headline).padding(.top, 6)
-            Picker("Quality", selection: Binding(
+            GlassSegmentedPicker("Quality", selection: Binding(
                 get: { model.overrides[video.id] ?? model.defaultPreset },
-                set: { model.overrides[video.id] = $0 == model.defaultPreset ? nil : $0 })) {
-                ForEach(ReencodeProfile.Preset.allCases) { Text($0 == .high ? "High" : $0.title).tag($0) }
-            }
-            .pickerStyle(.segmented).labelsHidden()
+                set: { model.overrides[video.id] = $0 == model.defaultPreset ? nil : $0 })) { $0 == .high ? "High" : $0.title }
             .disabled(!status.isStartable)
             if let est = model.after(video) {
                 LabeledContent("Saves") {
@@ -318,12 +315,7 @@ struct CompareSheet: View {
             HStack {
                 Text(title).font(.title3.bold())
                 Spacer()
-                Picker("Zoom", selection: $zoom) {
-                    Text("Fit").tag(1.0)
-                    Text("2×").tag(2.0)
-                    Text("4×").tag(4.0)
-                }
-                .pickerStyle(.segmented).frame(width: 160)
+                GlassSegmentedPicker("Zoom", selection: $zoom, options: [(1.0, "Fit"), (2.0, "2×"), (4.0, "4×")])
                 .onChange(of: zoom) { pan = .zero; dragStart = .zero }
                 .help("Zoom both sides the same way; drag to look around")
             }

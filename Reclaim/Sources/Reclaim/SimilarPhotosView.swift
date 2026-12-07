@@ -62,11 +62,12 @@ struct SimilarPhotosView: View {
                 StatusTag(text: "Test albums only", kind: .pending).fixedSize()
                     .help("For now Reclaim only removes test copies in “\(TestSetGuard.albumTitle)”. You can review everything.")
             }
-            Picker("Show", selection: $showsDone.animation(.snappy)) {
-                Text("To Review (\(model.toReviewCount.formatted()))").tag(false)
-                Text("Done (\(model.doneCount.formatted()))").tag(true)
-            }
-            .pickerStyle(.segmented).labelsHidden().fixedSize()
+            // The lists swap without animation: animating 1,800 cards into 27 looked wrong,
+            // and the glass slides first (deferCommit) so rebuilding the list doesn't stall it.
+            GlassSegmentedPicker("Show", selection: $showsDone, options: [
+                (false, "To Review (\(model.toReviewCount.formatted()))"),
+                (true, "Done (\(model.doneCount.formatted()))"),
+            ], deferCommit: true)
         } content: {
             ScrollViewReader { proxy in
                 VStack(alignment: .leading, spacing: DS.Space.section) {
@@ -282,9 +283,9 @@ private struct GroupCard: View {
             }
         }
         .padding(20)
-        .background(DS.Color.groupBackground, in: RoundedRectangle(cornerRadius: DS.Radius.group))
+        .cardBackground()
         .overlay {
-            RoundedRectangle(cornerRadius: DS.Radius.group)
+            RoundedRectangle(cornerRadius: DS.Radius.group, style: .continuous)
                 .strokeBorder(Color.accentColor.opacity(isFocused ? 0.8 : 0), lineWidth: 2)
         }
         .accessibilityElement(children: .contain)
@@ -327,8 +328,7 @@ private struct ShotTile: View {
             .overlay(alignment: .topTrailing) {
                 Button(action: onPreview) {
                     Image(systemName: "magnifyingglass").font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(.white).frame(width: 30, height: 30)
-                        .background(.black.opacity(0.55), in: Circle())
+                        .floatingControl(size: 30)
                 }
                 .buttonStyle(.plain)
                 .padding(DS.Space.s)
@@ -353,9 +353,8 @@ private struct ShotTile: View {
             Text(isKept ? "Keep" : "Remove")
         }
         .font(.system(size: 13, weight: .semibold))
-        .foregroundStyle(.white)
         .padding(.horizontal, 8).padding(.vertical, 4)
-        .background(isKept ? Color.accentColor : Color.black.opacity(0.6), in: Capsule())
+        .glassCapsule(tint: isKept ? .accentColor : nil, fallback: .black.opacity(0.6))
         .fixedSize()
     }
 
@@ -419,9 +418,9 @@ private struct ShotPreview: View {
             }
             .overlay(alignment: .topLeading) {
                 Label(kept ? "Keep" : "Remove", systemImage: kept ? "checkmark" : "trash")
-                    .font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
+                    .font(.system(size: 15, weight: .semibold))
                     .padding(.horizontal, 10).padding(.vertical, 5)
-                    .background(kept ? Color.accentColor : Color.black.opacity(0.6), in: Capsule())
+                    .glassCapsule(tint: kept ? .accentColor : nil, fallback: .black.opacity(0.6))
                     .padding(DS.Space.m)
             }
             .overlay(alignment: .leading) { stepButton("chevron.left", key: .leftArrow, disabled: index == 0) { step(-1) } }
@@ -476,8 +475,8 @@ private struct ShotPreview: View {
     /// ←/→ are shortcuts on these buttons, so they work whatever has focus (the video controls take it).
     private func stepButton(_ symbol: String, key: KeyEquivalent, disabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 20, weight: .semibold)).foregroundStyle(.white)
-                .frame(width: 44, height: 44).background(.black.opacity(0.45), in: Circle())
+            Image(systemName: symbol).font(.system(size: 20, weight: .semibold))
+                .floatingControl(size: 44)
         }
         .buttonStyle(.plain).padding(DS.Space.m)
         .keyboardShortcut(key, modifiers: [])

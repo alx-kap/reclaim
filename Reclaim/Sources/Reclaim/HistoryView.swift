@@ -16,11 +16,8 @@ struct HistoryView: View {
         let total = videos.totalSaved + similar.totalFreed + clutter.totalFreed + messagesDeleted
         ScrollView {
             VStack(alignment: .leading, spacing: 36) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("History").font(DS.Font.title).accessibilityAddTraits(.isHeader)
-                    HeroNumber(value: DS.size(total), label: "freed so far", style: .inline,
-                               tint: total > 0 ? DS.Color.freed : .primary)
-                }
+                HeroNumber(value: DS.size(total), label: "freed so far", style: .inline,
+                           tint: total > 0 ? DS.Color.freed : .primary)
 
                 if !videos.history.isEmpty {
                     VStack(alignment: .leading, spacing: DS.Space.m) {
@@ -90,6 +87,7 @@ struct HistoryView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .onAppear { videos.refresh(); similar.refreshAllowed(); clutter.refreshAllowed() }
+        .navigationTitle("History")
     }
 
     private func videoDetail(_ day: ReplaceHistory.Day) -> String {

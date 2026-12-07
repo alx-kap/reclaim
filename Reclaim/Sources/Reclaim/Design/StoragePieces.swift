@@ -1,17 +1,13 @@
 import Charts
 import SwiftUI
 
-/// The top of a "Your Storage" screen: title and the total.
+/// The top of a "Your Storage" screen: the total. The title is in the toolbar.
 struct StorageHeader: View {
-    let title: String
     let value: String
     let label: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(DS.Font.title).accessibilityAddTraits(.isHeader)
-            HeroNumber(value: value, label: label, style: .inline)
-        }
+        HeroNumber(value: value, label: label, style: .inline)
     }
 }
 

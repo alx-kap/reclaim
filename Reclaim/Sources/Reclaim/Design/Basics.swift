@@ -137,28 +137,66 @@ struct FlowLayout: Layout {
 }
 
 extension View {
-    /// The one prominent action of a screen.
+    /// The one prominent action of a screen. Glass (tinted) on macOS 26.
+    @ViewBuilder
     func primaryAction() -> some View {
-        buttonStyle(.borderedProminent).controlSize(.large)
+        if #available(macOS 26, *) {
+            buttonStyle(.glassProminent).controlSize(.large)
+        } else {
+            buttonStyle(.borderedProminent).controlSize(.large)
+        }
     }
 
     /// A prominent action that deletes something (orange, never the default colour).
+    @ViewBuilder
     func destructiveAction() -> some View {
-        buttonStyle(.borderedProminent).controlSize(.large).tint(DS.Color.destructive)
+        if #available(macOS 26, *) {
+            buttonStyle(.glassProminent).controlSize(.large).tint(DS.Color.destructive)
+        } else {
+            buttonStyle(.borderedProminent).controlSize(.large).tint(DS.Color.destructive)
+        }
     }
 
-    /// Any other button next to a primary action.
+    /// Any other button next to a primary action. Clear glass on macOS 26.
+    @ViewBuilder
     func secondaryAction() -> some View {
-        buttonStyle(.bordered).controlSize(.large)
+        if #available(macOS 26, *) {
+            buttonStyle(.glass).controlSize(.large)
+        } else {
+            buttonStyle(.bordered).controlSize(.large)
+        }
+    }
+
+    /// A small button inside a panel or row (regular size). Clear glass on macOS 26.
+    @ViewBuilder
+    func inlineAction() -> some View {
+        if #available(macOS 26, *) {
+            buttonStyle(.glass)
+        } else {
+            buttonStyle(.bordered)
+        }
     }
 }
 
 extension View {
-    /// A details panel on the right that slides in. Used instead of `.inspector`: the system
-    /// inspector draws its scrolling content about 52 pt away from where clicks and hover land
-    /// (the toolbar's height), so buttons in it were hard to hit.
+    /// A details panel on the right. macOS 26: the system inspector (Liquid Glass). Before: a
+    /// panel that slides in, because there the system inspector drew its scrolling content about
+    /// 52 pt away from where clicks and hover land (the toolbar's height).
+    @ViewBuilder
     func sidePanel<Panel: View>(isPresented: Binding<Bool>, width: CGFloat = 320,
                                 @ViewBuilder content: () -> Panel) -> some View {
+        if #available(macOS 26, *) {
+            // The page may shrink to make room; otherwise the inspector runs past the window.
+            frame(minWidth: 0, maxWidth: .infinity).inspector(isPresented: isPresented) {
+                content().inspectorColumnWidth(min: width - 40, ideal: width, max: width + 120)
+            }
+        } else {
+            legacySidePanel(isPresented: isPresented, width: width, content: content)
+        }
+    }
+
+    private func legacySidePanel<Panel: View>(isPresented: Binding<Bool>, width: CGFloat,
+                                              @ViewBuilder content: () -> Panel) -> some View {
         let panel = content()
         let open = isPresented.wrappedValue
         // The content gives up the panel's width (padding), and the panel is laid over that strip

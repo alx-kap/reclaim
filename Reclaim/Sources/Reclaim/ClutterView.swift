@@ -150,19 +150,8 @@ private struct TriageDeckView: View {
         let ids = model.ids(deck)
         let left = model.queue(deck).count
         VStack(spacing: 0) {
-            HStack(spacing: DS.Space.l) {
-                Button { withAnimation(.snappy) { model.close() } } label: { Label("Clutter", systemImage: "chevron.left") }
-                    .keyboardShortcut(.cancelAction)
-                    .help("Back (Esc)")
-                Text(deck.title).font(DS.Font.title).lineLimit(1)
-                Spacer()
-                Text(left == 0 ? "All done" : "\(left.formatted()) of \(ids.count.formatted()) left")
-                    .font(DS.Font.bodyStrong).foregroundStyle(DS.Color.secondaryText).monospacedDigit()
-            }
-            .padding(.horizontal, DS.Space.page).padding(.top, DS.Space.xl).padding(.bottom, DS.Space.l)
-
             ProgressView(value: Double(ids.count - left), total: Double(max(ids.count, 1)))
-                .padding(.horizontal, DS.Space.page)
+                .padding(.horizontal, DS.Space.page).padding(.top, DS.Space.l)
 
             if let id = model.current, let asset = model.assets[id] {
                 TriageItemView(model: model, asset: asset, onEditAlbums: { editingAlbums = true })
@@ -173,6 +162,15 @@ private struct TriageDeckView: View {
             }
 
             PrimaryActionBar { MarkedBar(model: model, onReview: onReview) }
+        }
+        .navigationTitle(deck.title)
+        .navigationSubtitle(left == 0 ? "All done" : "\(left.formatted()) of \(ids.count.formatted()) left")
+        .toolbar {
+            ToolbarItem(placement: .navigation) {
+                Button { withAnimation(.snappy) { model.close() } } label: { Label("Clutter", systemImage: "chevron.left") }
+                    .keyboardShortcut(.cancelAction)
+                    .help("Back (Esc)")
+            }
         }
         .onAppear { model.refreshAlbums() }
         .sheet(isPresented: $editingAlbums) { AlbumPinSheet(model: model) }
@@ -218,8 +216,8 @@ private struct TriageItemView: View {
                     ProgressView().controlSize(.large)
                 } else if isVideo && player == nil {
                     Button { play() } label: {
-                        Image(systemName: "play.fill").font(.system(size: 28)).foregroundStyle(.white)
-                            .frame(width: 72, height: 72).background(.black.opacity(0.5), in: Circle())
+                        Image(systemName: "play.fill").font(.system(size: 28))
+                            .floatingControl(size: 72)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Play")
@@ -280,8 +278,7 @@ private struct TriageItemView: View {
                     }
                     .font(.system(size: 13, weight: .medium))
                     .padding(.horizontal, 10).padding(.vertical, 5)
-                    .foregroundStyle(isIn ? .white : .primary)
-                    .background(isIn ? Color.accentColor : DS.Color.fill, in: Capsule())
+                    .glassCapsule(tint: isIn ? .accentColor : nil, interactive: true, fallback: DS.Color.fill, fallbackText: .primary)
                 }
                 .buttonStyle(.plain)
                 .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: [])
@@ -374,7 +371,7 @@ struct ClutterReviewSheet: View {
                 }
                 .padding(.horizontal, DS.Space.xl)
             }
-            PrimaryActionBar { bar }
+            .bottomActionBar { bar }
         }
         .frame(minWidth: 860, idealWidth: 1000, minHeight: 600, idealHeight: 760)
         .onAppear { selection = Set(model.deleteIDs); model.refreshAllowed() }

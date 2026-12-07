@@ -48,12 +48,13 @@ struct PhotosView: View {
             }
         }
         .onChange(of: focus) { if focus != nil { showsInspector = true } }
+        .navigationTitle("Photos")
     }
 
     private func content(_ b: PhotosBreakdown) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 36) {
-                StorageHeader(title: "Photos", value: DS.size(b.total.bytes),
+                StorageHeader(value: DS.size(b.total.bytes),
                               label: "in \(b.total.count.formatted()) items · \(DS.size(b.total.bytes - b.localBytes)) only in iCloud")
                 StorageBar(segments: segments(b))
                 ViewThatFits(in: .horizontal) {
@@ -132,9 +133,9 @@ struct AssetTile: View {
                 .overlay(alignment: .bottomLeading) {
                     if asset.mediaKind == .video {
                         Text(duration(asset.duration))
-                            .font(DS.Font.badge).padding(3)
-                            .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 3))
-                            .foregroundStyle(.white).padding(4)
+                            .font(DS.Font.badge).padding(.horizontal, 5).padding(.vertical, 2)
+                            .glassCapsule()
+                            .padding(4)
                     }
                 }
             .overlay(RoundedRectangle(cornerRadius: 6).stroke(isSelected ? Color.accentColor : .clear, lineWidth: 3))

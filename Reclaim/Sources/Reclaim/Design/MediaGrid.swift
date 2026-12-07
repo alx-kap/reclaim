@@ -104,9 +104,9 @@ struct MediaTile<Thumbnail: View>: View {
                 }
                 .overlay(alignment: .bottomTrailing) {
                     if let duration {
-                        Text(duration).font(DS.Font.badge.monospacedDigit()).foregroundStyle(.white)
+                        Text(duration).font(DS.Font.badge.monospacedDigit())
                             .padding(.horizontal, 7).padding(.vertical, 2)
-                            .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 6))
+                            .glassCapsule()
                             .padding(DS.Space.s)
                     }
                 }

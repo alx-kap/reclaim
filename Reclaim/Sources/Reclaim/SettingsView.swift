@@ -21,10 +21,10 @@ private struct VideoSettings: View {
             Picker("Default quality", selection: $videos.defaultPreset) {
                 ForEach(ReencodeProfile.Preset.allCases) { Text($0.title).tag($0) }
             }
-            .pickerStyle(.radioGroup)
         }
-        .font(DS.Font.body)
-        .padding(DS.Space.xl)
+        .formStyle(.grouped)
+        .scrollDisabled(true)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -32,12 +32,14 @@ private struct ExportSettings: View {
     @Environment(AuditModel.self) private var model
 
     var body: some View {
-        HStack {
-            Text("Audit as Markdown and CSV").font(DS.Font.body)
-            Spacer()
-            Button("Export Audit…") { exportAudit(model) }
-                .disabled(model.photosBreakdown == nil && model.messagesBreakdown == nil)
+        Form {
+            LabeledContent("Audit as Markdown and CSV") {
+                Button("Export Audit…") { exportAudit(model) }
+                    .disabled(model.photosBreakdown == nil && model.messagesBreakdown == nil)
+            }
         }
-        .padding(DS.Space.xl)
+        .formStyle(.grouped)
+        .scrollDisabled(true)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
