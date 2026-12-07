@@ -34,6 +34,7 @@ struct VideosView: View {
                     ForEach(VideosModel.SortOrder.allCases) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.menu).fixedSize()
+                .padding(.horizontal, 6)
                 .help("Sort")
             }
         }
