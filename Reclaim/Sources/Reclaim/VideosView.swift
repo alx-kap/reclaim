@@ -38,6 +38,8 @@ struct VideosView: View {
             }
         }
         .onAppear { model.refresh() }
+        // Clicking a video opens its panel (quality, 10-second preview, steps), as on Photos.
+        .onChange(of: focus) { if focus != nil { showsInspector = true } }
         .animation(.snappy, value: model.readyCount)
         .animation(.snappy, value: model.isRunning)
         .animation(.snappy, value: model.summary)
