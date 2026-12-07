@@ -72,8 +72,13 @@ final class AuditModel {
         contactsAccess = ContactNameResolver.authorizationStatus == .authorized
     }
 
+    /// PhotoKit may be used. Before this, any library call makes macOS ask for access, so
+    /// nothing touches the library until the person clicks Allow in Reclaim.
+    var hasPhotosAccess: Bool { photosAccess == .authorized || photosAccess == .limited }
+
     func requestPhotos() async {
         photosAccess = await PhotoLibraryAccess.request()
+        if hasPhotosAccess { rescanPhotos() }
     }
 
     /// Asks for whichever Messages folders are still missing, then reads Messages.
@@ -128,7 +133,7 @@ final class AuditModel {
 
     func rescanPhotos(forceFull: Bool = false) {
         guard let indexer, !photosScan.isRunning else { return }
-        guard photosAccess == .authorized || photosAccess == .limited else { return }
+        guard hasPhotosAccess else { return }
         photosScan = .running(photos == nil ? "Reading your library…" : "Checking for changes…", fraction: nil)
         photosTask = Task {
             do {
@@ -205,7 +210,7 @@ final class AuditModel {
     /// Looks for Messages attachments that are already in Photos. Runs once both scans are
     /// done; restarts when either changes. Read-only.
     func matchPhotos() {
-        guard !photosScan.isRunning, !messagesScan.isRunning,
+        guard hasPhotosAccess, !photosScan.isRunning, !messagesScan.isRunning,
               let assets = photos?.assets, !assets.isEmpty,
               let attachments = messages?.attachments, !attachments.isEmpty else { return }
         matchTask?.cancel()

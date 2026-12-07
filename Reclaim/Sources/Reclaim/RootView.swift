@@ -8,7 +8,8 @@ struct RootView: View {
     @State private var forceWelcome = CommandLine.arguments.contains("--welcome")
 
     var body: some View {
-        if model.onboardingDone && !forceWelcome {
+        // The welcome screen stays until Photos is allowed: without it nearly every screen is empty.
+        if model.onboardingDone && model.hasPhotosAccess && !forceWelcome {
             MainView()
         } else {
             OnboardingView(onContinue: { forceWelcome = false })
@@ -87,12 +88,11 @@ struct MainView: View {
         }
         .onAppear {
             model.start()
-            videos.refresh()
-            similar.load(from: model.photos)
-            clutter.load(from: model.photos)
+            loadPhotoJobs()
         }
         // Groups follow the library: refreshed (from the cache, quickly) after each Photos scan.
-        .onChange(of: model.photos?.scannedAt) { similar.load(from: model.photos); clutter.load(from: model.photos) }
+        .onChange(of: model.photos?.scannedAt) { loadPhotoJobs() }
+        .onChange(of: model.hasPhotosAccess) { loadPhotoJobs(); model.matchPhotos() }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button { model.checkAgain() } label: { Label("Check Again", systemImage: "arrow.clockwise") }
@@ -100,6 +100,14 @@ struct MainView: View {
                     .disabled(model.photosScan.isRunning || model.messagesScan.isRunning)
             }
         }
+    }
+
+    /// The Photos jobs read the library, so they wait for access (or macOS asks on its own).
+    private func loadPhotoJobs() {
+        guard model.hasPhotosAccess else { return }
+        videos.refresh()
+        similar.load(from: model.photos)
+        clutter.load(from: model.photos)
     }
 
     private var lastChecked: String {

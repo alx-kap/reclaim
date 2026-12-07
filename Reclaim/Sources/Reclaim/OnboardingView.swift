@@ -52,7 +52,7 @@ struct OnboardingView: View {
                 Button("Continue") { model.onboardingDone = true; onContinue() }
                     .primaryAction()
                     .keyboardShortcut(.defaultAction)
-                    .disabled(!photosOK && !messagesOK)
+                    .disabled(!photosOK)
             }
         }
         .padding(48)

@@ -23,7 +23,7 @@ final class ClutterModel {
     // MARK: Loading
 
     func load(from photos: AuditIndexer.PhotosData?) {
-        guard let photos, !photos.assets.isEmpty, task == nil else { return }
+        guard PhotoLibraryAccess.isGranted, let photos, !photos.assets.isEmpty, task == nil else { return }
         if state == .ready, loadedFrom == photos.scannedAt { return }
         let raw = photos.assets, scannedAt = photos.scannedAt
         if categories.isEmpty { state = .working("Looking through your library…", nil) }

@@ -7,6 +7,10 @@ public enum PhotoLibraryAccess {
 
     public static var status: Status { map(PHPhotoLibrary.authorizationStatus(for: .readWrite)) }
 
+    /// PhotoKit may be used. Any library call made before access is decided makes macOS ask on
+    /// its own, so read paths check this and Reclaim asks only from its own Allow button.
+    public static var isGranted: Bool { status == .authorized || status == .limited }
+
     public static func request() async -> Status {
         map(await PHPhotoLibrary.requestAuthorization(for: .readWrite))
     }
@@ -26,6 +30,8 @@ public enum PhotoLibraryAccess {
     /// A thumbnail for an asset, about `pixels` on its long edge. May download a small
     /// derivative from iCloud; never the original. Read-only.
     public static func thumbnail(localIdentifier: String, pixels: CGFloat) async -> CGImage? {
+        // Without access, fetching would make macOS ask on its own; Reclaim asks only from its Allow button.
+        guard isGranted else { return nil }
         guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [localIdentifier], options: nil).firstObject else {
             return nil
         }

@@ -104,6 +104,7 @@ public enum TestSetGuard {
     }
 
     static func userAlbums(titled title: String) -> [PHAssetCollection] {
+        guard PhotoLibraryAccess.isGranted else { return [] }  // no access: no albums, nothing allowed
         let options = PHFetchOptions()
         options.predicate = NSPredicate(format: "localizedTitle == %@", title)
         var result: [PHAssetCollection] = []

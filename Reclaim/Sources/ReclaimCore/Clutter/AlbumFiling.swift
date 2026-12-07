@@ -54,6 +54,7 @@ public enum PhotoAlbums {
 
     /// Regular user albums (including ones in folders), by title.
     public static func userAlbums() -> [Album] {
+        guard PhotoLibraryAccess.isGranted else { return [] }
         var out: [Album] = []
         PHAssetCollection.fetchAssetCollections(with: .album, subtype: .albumRegular, options: nil).enumerateObjects { c, _, _ in
             let title = c.localizedTitle ?? ""
@@ -66,6 +67,7 @@ public enum PhotoAlbums {
 
     /// The albums (of `among`) the item is in.
     public static func albums(containing assetID: String, among: Set<String>) -> Set<String> {
+        guard PhotoLibraryAccess.isGranted else { return [] }
         guard let asset = ReplaceEngine.fetch(assetID) else { return [] }
         return Set(ReplaceEngine.userAlbumIDs(asset)).intersection(among)
     }
