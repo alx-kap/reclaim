@@ -107,9 +107,10 @@ private struct GlassCapsule: ViewModifier {
     }
 }
 
-/// A segmented control made of Liquid Glass: a recessed track with a glass thumb that slides
-/// to the chosen option. VoiceOver and keyboard users get the system segmented picker
-/// (`accessibilityRepresentation`). Before macOS 26 it is the system segmented picker.
+/// A segmented control made of Liquid Glass: a recessed track with one glass thumb that slides
+/// to the chosen option. VoiceOver reads it as a group of buttons, the chosen one marked
+/// selected. (An `accessibilityRepresentation` with the system picker reported frames that
+/// didn't match the drawn options.) Before macOS 26 it is the system segmented picker.
 struct GlassSegmentedPicker<Value: Hashable>: View {
     let title: String
     @Binding var selection: Value
@@ -145,34 +146,41 @@ struct GlassSegmentedPicker<Value: Hashable>: View {
     @available(macOS 26, *)
     private var glass: some View {
         let height: CGFloat = large ? 34 : 28
-        return GlassEffectContainer(spacing: 0) {
-            HStack(spacing: 0) {
-                ForEach(options, id: \.value) { option in
-                    let isOn = option.value == selection
-                    Button {
-                        withAnimation(.bouncy(duration: 0.35)) { selection = option.value }
-                    } label: {
-                        Text(option.label)
-                            .font(.system(size: large ? 14 : 13, weight: isOn ? .semibold : .regular))
-                            .foregroundStyle(isOn ? Color.primary : DS.Color.secondaryText)
-                            .lineLimit(1)
-                            .padding(.horizontal, large ? 16 : 12)
-                            .frame(height: height - 6)
-                            .contentShape(Capsule())
-                            // The glass sits behind the label; only the chosen option has it, and
-                            // the shared ID makes it slide from one option to the next.
-                            .glassEffect(isOn ? .regular.interactive() : .identity, in: Capsule())
-                            .glassEffectID(isOn ? "thumb" : "option-\(option.label)", in: thumb)
-                    }
-                    .buttonStyle(.plain)
+        return HStack(spacing: 0) {
+            ForEach(options, id: \.value) { option in
+                let isOn = option.value == selection
+                Button {
+                    withAnimation(.spring(response: 0.38, dampingFraction: 0.78)) { selection = option.value }
+                } label: {
+                    Text(option.label)
+                        .font(.system(size: large ? 14 : 13, weight: isOn ? .semibold : .regular))
+                        .foregroundStyle(isOn ? Color.primary : DS.Color.secondaryText)
+                        .lineLimit(1)
+                        .padding(.horizontal, large ? 16 : 12)
+                        .frame(height: height - 6)
+                        .contentShape(Capsule())
+                        // Each option marks where the thumb goes when it's chosen.
+                        .matchedGeometryEffect(id: option.value, in: thumb, isSource: true)
                 }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isOn ? [.isSelected] : [])
             }
-            .padding(3)
-            .background(Color(nsColor: .quaternarySystemFill), in: Capsule())
         }
+        // One glass thumb behind the labels. It takes the chosen option's frame, so changing the
+        // selection slides (and stretches) the same piece of glass across, rather than one
+        // option's glass vanishing and the next one's appearing.
+        .background {
+            Capsule()
+                .fill(.clear)
+                .glassEffect(.regular.interactive(), in: Capsule())
+                .matchedGeometryEffect(id: selection, in: thumb, isSource: false)
+        }
+        .padding(3)
+        .background(Color(nsColor: .quaternarySystemFill), in: Capsule())
         .fixedSize()
         .opacity(isEnabled ? 1 : 0.5)
-        .accessibilityRepresentation { systemPicker }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(title)
     }
 }
 
