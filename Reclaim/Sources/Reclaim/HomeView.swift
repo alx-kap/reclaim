@@ -93,8 +93,8 @@ struct HomeView: View {
                 FreedSoFar()
             }
             .padding(.horizontal, DS.Space.page).padding(.vertical, 40)
-            .frame(maxWidth: 860, alignment: .leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: 960, alignment: .leading)
+            .frame(maxWidth: .infinity)
         }
         .navigationTitle("Home")
     }
