@@ -18,9 +18,9 @@ struct OnboardingView: View {
     var body: some View {
         VStack(spacing: 32) {
             VStack(spacing: 14) {
-                RoundedRectangle(cornerRadius: 22).fill(DS.Color.photos)
-                    .frame(width: 88, height: 88)
-                    .overlay { Image(systemName: "icloud.and.arrow.down").font(.system(size: 42, weight: .medium)).foregroundStyle(.white) }
+                Image(nsImage: NSApp.applicationIconImage)
+                    .resizable()
+                    .frame(width: 112, height: 112)
                     .accessibilityHidden(true)
                 Text("Welcome to Reclaim").font(.system(size: 34, weight: .bold)).accessibilityAddTraits(.isHeader)
                 Text("See what fills your iCloud and get space back.").font(.system(size: 19)).foregroundStyle(DS.Color.secondaryText)

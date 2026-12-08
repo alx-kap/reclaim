@@ -32,6 +32,14 @@ final class SimilarModel {
     /// Finds and scores groups from the library index. Cheap when the cache is warm (< 1 s);
     /// the first run renders every grouped photo (a minute or two).
     func load(from photos: AuditIndexer.PhotosData?) {
+        if DemoLibrary.isActive {
+            guard state != .ready else { return }
+            let demo = DemoLibrary.similarGroups()
+            assets = Dictionary(demo.assets.map { ($0.localIdentifier, $0) }, uniquingKeysWith: { a, _ in a })
+            groups = demo.groups
+            state = .ready
+            return
+        }
         guard PhotoLibraryAccess.isGranted, let photos, !photos.assets.isEmpty, task == nil else { return }
         if state == .ready, loadedFrom == photos.scannedAt { return }
         let rawAssets = photos.assets

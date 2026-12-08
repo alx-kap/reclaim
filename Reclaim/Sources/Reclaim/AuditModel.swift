@@ -15,7 +15,7 @@ enum ScanState: Equatable {
 @MainActor @Observable
 final class AuditModel {
     // Permissions
-    var photosAccess = PhotoLibraryAccess.status
+    var photosAccess = DemoLibrary.isActive ? .authorized : PhotoLibraryAccess.status
     /// Messages folders picked in an open panel (or Full Disk Access). Bookmarks are restored first.
     var messagesAccess: MessagesAccess.Status = { MessagesAccess.restore(); return MessagesAccess.check() }()
     /// The folder panels are showing (between the two steps the status is half done; don't say so).
@@ -52,7 +52,7 @@ final class AuditModel {
     private var matchTask: Task<Void, Never>?
     var storeError: String?
 
-    var onboardingDone = UserDefaults.standard.bool(forKey: "onboardingDone") {
+    var onboardingDone = DemoLibrary.isActive || UserDefaults.standard.bool(forKey: "onboardingDone") {
         didSet { UserDefaults.standard.set(onboardingDone, forKey: "onboardingDone") }
     }
 
@@ -67,6 +67,10 @@ final class AuditModel {
     // MARK: Permissions
 
     func refreshPermissions() {
+        if DemoLibrary.isActive {   // Screenshot mode: show everything as allowed; nothing is read.
+            photosAccess = .authorized; messagesAccess = .granted; contactsAccess = true
+            return
+        }
         photosAccess = PhotoLibraryAccess.status
         messagesAccess = MessagesAccess.check()
         contactsAccess = ContactNameResolver.authorizationStatus == .authorized
@@ -99,6 +103,7 @@ final class AuditModel {
     }
 
     func refreshICloudQuota() {
+        if DemoLibrary.isActive { icloudFreeBytes = DemoLibrary.icloudFreeBytes; return }
         Task {
             if let free = await ICloudQuota.freeBytes() {
                 icloudFreeBytes = free
@@ -108,7 +113,7 @@ final class AuditModel {
     }
 
     private func loadContacts() {
-        guard contactsAccess, contacts == nil else { return }
+        guard contactsAccess, contacts == nil, !DemoLibrary.isActive else { return }
         let c = ContactNameResolver()
         if (try? c.load()) != nil { contacts = c }
     }
@@ -120,6 +125,7 @@ final class AuditModel {
         refreshPermissions()
         refreshICloudQuota()
         loadContacts()
+        if DemoLibrary.isActive { startDemo(); return }
         guard let indexer else { return }
         Task {
             let cached = await Task.detached { (try? indexer.cachedPhotos(), try? indexer.cachedMessages()) }.value
@@ -131,8 +137,18 @@ final class AuditModel {
         }
     }
 
+    /// `--demo`: made-up library and Messages with stock photos, for screenshots (`DemoLibrary`).
+    private func startDemo() {
+        Task {
+            let (p, m) = await Task.detached { (DemoLibrary.photos(), DemoLibrary.messages()) }.value
+            photos = p
+            messages = m
+            await recompute()
+        }
+    }
+
     func rescanPhotos(forceFull: Bool = false) {
-        guard let indexer, !photosScan.isRunning else { return }
+        guard let indexer, !photosScan.isRunning, !DemoLibrary.isActive else { return }
         guard hasPhotosAccess else { return }
         photosScan = .running(photos == nil ? "Reading your library…" : "Checking for changes…", fraction: nil)
         photosTask = Task {
@@ -158,7 +174,7 @@ final class AuditModel {
     }
 
     func rescanMessages() {
-        guard let indexer, !messagesScan.isRunning else { return }
+        guard let indexer, !messagesScan.isRunning, !DemoLibrary.isActive else { return }
         messagesAccess = MessagesAccess.check()
         guard messagesAccess.isGranted else { return }
         messagesScan = .running("Reading Messages…", fraction: nil)
@@ -210,6 +226,10 @@ final class AuditModel {
     /// Looks for Messages attachments that are already in Photos. Runs once both scans are
     /// done; restarts when either changes. Read-only.
     func matchPhotos() {
+        if DemoLibrary.isActive, let attachments = messages?.attachments {
+            Task { await applyMatches(DemoLibrary.matches(attachments: attachments), attachments: attachments) }
+            return
+        }
         guard hasPhotosAccess, !photosScan.isRunning, !messagesScan.isRunning,
               let assets = photos?.assets, !assets.isEmpty,
               let attachments = messages?.attachments, !attachments.isEmpty else { return }
@@ -228,23 +248,27 @@ final class AuditModel {
                 try Task.checkCancellation()
                 var byRow: [Int64: PhotosMatcher.Match] = [:]
                 for m in found { byRow[m.attachmentRowID] = m }
-                var byChat: [Int64: (count: Int, bytes: Int64)] = [:]
-                var total: (count: Int, bytes: Int64) = (0, 0)
-                for a in attachments where byRow[a.rowID] != nil {
-                    total.count += 1; total.bytes += a.bytes
-                    if let c = a.chatRowID { byChat[c, default: (0, 0)].count += 1; byChat[c, default: (0, 0)].bytes += a.bytes }
-                }
-                let ranked = await Task.detached { ConversationTriage.make(attachments: attachments, inPhotos: Set(byRow.keys)) }.value
-                triage = Dictionary(uniqueKeysWithValues: ranked.map { ($0.chatRowID, $0) })
-                photoMatches = byRow
-                inPhotosByChat = byChat
-                inPhotosTotal = total
-                matchScan = .idle
+                await applyMatches(byRow, attachments: attachments)
             } catch is CancellationError {
             } catch {
                 matchScan = .failed("\(error)")
             }
         }
+    }
+
+    private func applyMatches(_ byRow: [Int64: PhotosMatcher.Match], attachments: [AttachmentRecord]) async {
+        var byChat: [Int64: (count: Int, bytes: Int64)] = [:]
+        var total: (count: Int, bytes: Int64) = (0, 0)
+        for a in attachments where byRow[a.rowID] != nil {
+            total.count += 1; total.bytes += a.bytes
+            if let c = a.chatRowID { byChat[c, default: (0, 0)].count += 1; byChat[c, default: (0, 0)].bytes += a.bytes }
+        }
+        let ranked = await Task.detached { ConversationTriage.make(attachments: attachments, inPhotos: Set(byRow.keys)) }.value
+        triage = Dictionary(uniqueKeysWithValues: ranked.map { ($0.chatRowID, $0) })
+        photoMatches = byRow
+        inPhotosByChat = byChat
+        inPhotosTotal = total
+        matchScan = .idle
     }
 
     // MARK: Clean Up Messages
@@ -270,7 +294,7 @@ final class AuditModel {
     /// Conversation title: its own name, else contact names (or handles) of the participants.
     func title(for c: ConversationRecord) -> String {
         if let n = c.displayName { return n }
-        let names = c.participants.map { contacts?.name(for: $0) ?? $0 }
+        let names = c.participants.map { contacts?.name(for: $0) ?? DemoLibrary.name(forHandle: $0) ?? $0 }
         if names.isEmpty { return c.identifier }
         if names.count <= 3 { return names.joined(separator: ", ") }
         return names.prefix(3).joined(separator: ", ") + " +\(names.count - 3)"
@@ -278,6 +302,6 @@ final class AuditModel {
 
     func senderName(_ handle: String?) -> String {
         guard let handle else { return "Me" }
-        return contacts?.name(for: handle) ?? handle
+        return contacts?.name(for: handle) ?? DemoLibrary.name(forHandle: handle) ?? handle
     }
 }

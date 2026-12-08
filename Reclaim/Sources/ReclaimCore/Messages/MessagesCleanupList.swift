@@ -57,7 +57,11 @@ public enum MessagesCleanupList {
     }
 
     static func bytes(_ a: AttachmentRecord) -> Int64 { a.fileBytes ?? a.bytes }
-    static func name(_ a: AttachmentRecord) -> String { URL(fileURLWithPath: a.path ?? "").lastPathComponent }
+    static func name(_ a: AttachmentRecord) -> String {
+        // Demo attachments point at stock photos; show their made-up file names instead.
+        if DemoLibrary.isActive, let name = a.transferName { return name }
+        return URL(fileURLWithPath: a.path ?? "").lastPathComponent
+    }
 
     /// System Settings uses file-style decimal sizes.
     public static func size(_ a: AttachmentRecord) -> String {

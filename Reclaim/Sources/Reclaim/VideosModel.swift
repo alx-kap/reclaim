@@ -186,6 +186,7 @@ final class VideosModel {
     // MARK: Loading
 
     func refresh() {
+        if DemoLibrary.isActive { candidates = DemoLibrary.videoCandidates(); return }
         // Reading candidates uses PhotoKit, which would make macOS ask for access on its own.
         guard PhotoLibraryAccess.isGranted else { return }
         guard let journal else { loadError = "Reclaim couldn't open its journal."; return }

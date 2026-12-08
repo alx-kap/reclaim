@@ -1,3 +1,5 @@
+import AppKit
+import ScreenCaptureKit
 import SwiftUI
 import ReclaimCore
 
@@ -28,6 +30,9 @@ struct ReclaimApp: App {
             .environment(similar)
             .environment(clutter)
             .frame(minWidth: 1100, minHeight: 700)
+            // Demo screenshots are taken while another app is in front: draw controls as active.
+            .modifier(DemoActiveLook())
+            .task { await takeDemoShot() }
             // `--light` / `--dark` force an appearance, for checking both.
             .preferredColorScheme(CommandLine.arguments.contains("--light") ? .light
                                   : CommandLine.arguments.contains("--dark") ? .dark : nil)
@@ -62,11 +67,81 @@ struct ReclaimCommands: Commands {
             }
             Divider()
         }
+        if DemoLibrary.isActive {
+            CommandMenu("Demo") {
+                Button("Save Window Screenshot") { Task { await saveDemoScreenshot(name: nav.section?.title ?? "screen") } }
+                    .keyboardShortcut("s", modifiers: [.command, .shift])
+            }
+        }
         CommandMenu("Go") {
             ForEach(Array(SidebarItem.allCases.enumerated()), id: \.element) { i, item in
                 Button(item.title) { nav.section = item }
                     .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")))
             }
         }
+    }
+}
+
+/// Demo mode only: saves the main window as it looks on screen (Retina PNG, no shadow) in
+/// ~/Library/Caches/Reclaim Demo/screenshots, for the README and website. Uses ScreenCaptureKit,
+/// so macOS asks once for Screen Recording permission for the demo copy.
+@MainActor
+func saveDemoScreenshot(name: String) async {
+    guard let window = NSApp.windows.first(where: { $0.isVisible && $0.styleMask.contains(.titled) && $0.frame.width > 800 }) else { return }
+    let file = name.lowercased().replacingOccurrences(of: " ", with: "-") + ".png"
+    do {
+        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        guard let scWindow = content.windows.first(where: { $0.windowID == CGWindowID(window.windowNumber) }) else {
+            throw CocoaError(.featureUnsupported, userInfo: [NSLocalizedDescriptionKey: "window not shareable"])
+        }
+        let filter = SCContentFilter(desktopIndependentWindow: scWindow)
+        let config = SCStreamConfiguration()
+        config.width = Int(filter.contentRect.width * CGFloat(filter.pointPixelScale))
+        config.height = Int(filter.contentRect.height * CGFloat(filter.pointPixelScale))
+        config.showsCursor = false
+        config.ignoreShadowsSingleWindow = true
+        let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+        let dir = ReclaimPaths.demo.appending(path: "screenshots")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: dir.appending(path: file))
+    } catch {
+        NSSound.beep()
+        try? "\(error)".write(to: ReclaimPaths.demo.appending(path: "screenshot-error.txt"), atomically: true, encoding: .utf8)
+    }
+}
+
+extension ReclaimApp {
+    /// `--demo --demo-shot <screen>` (a sidebar item's raw value, or "welcome" with `--welcome`):
+    /// opens that screen, saves its screenshot and quits. One launch per screen, so the window is
+    /// frontmost and drawn active.
+    @MainActor
+    func takeDemoShot() async {
+        let args = CommandLine.arguments
+        guard DemoLibrary.isActive, let i = args.firstIndex(of: "--demo-shot"), i + 1 < args.count else { return }
+        let name = args[i + 1]
+        try? await Task.sleep(for: .seconds(1))
+        if name == "videos" {
+            // A few of the biggest savings checked, one open in the side panel.
+            videos.refresh()
+            let ranked = videos.candidates.sorted {
+                ($0.estimatedBytes(videos.defaultPreset) ?? 0) > ($1.estimatedBytes(videos.defaultPreset) ?? 0)
+            }.filter { !$0.isFavorite }
+            videos.checked = Set(ranked.dropFirst().prefix(3).map(\.id))
+            videos.pendingFocus = ranked.dropFirst(2).first?.id
+        }
+        if let item = SidebarItem(rawValue: name) { nav.section = item }
+        try? await Task.sleep(for: .seconds(3))
+        NSApp.activate()
+        NSApp.windows.first { $0.isVisible && $0.styleMask.contains(.titled) }?.makeKeyAndOrderFront(nil)
+        try? await Task.sleep(for: .seconds(1))
+        await saveDemoScreenshot(name: name)
+        NSApp.terminate(nil)
+    }
+}
+
+/// In demo mode, controls draw as if the window were key (see `saveDemoScreenshot`).
+struct DemoActiveLook: ViewModifier {
+    func body(content: Content) -> some View {
+        if DemoLibrary.isActive { content.environment(\.controlActiveState, .key) } else { content }
     }
 }

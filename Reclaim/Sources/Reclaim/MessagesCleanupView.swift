@@ -16,6 +16,7 @@ final class MessagesCleanupModel {
     private var watchedScan: Date?
 
     func watch(_ model: AuditModel) {
+        guard !DemoLibrary.isActive else { return }   // Would read the real Messages database.
         guard let m = model.messages, watchedScan != m.scannedAt || task == nil else { return }
         task?.cancel()
         watchedScan = m.scannedAt

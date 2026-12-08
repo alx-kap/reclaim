@@ -30,6 +30,7 @@ public enum PhotoLibraryAccess {
     /// A thumbnail for an asset, about `pixels` on its long edge. May download a small
     /// derivative from iCloud; never the original. Read-only.
     public static func thumbnail(localIdentifier: String, pixels: CGFloat) async -> CGImage? {
+        if DemoLibrary.isActive { return DemoLibrary.thumbnail(localIdentifier, pixels: pixels) }
         // Without access, fetching would make macOS ask on its own; Reclaim asks only from its Allow button.
         guard isGranted else { return nil }
         guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [localIdentifier], options: nil).firstObject else {
