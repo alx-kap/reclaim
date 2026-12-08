@@ -51,4 +51,4 @@ open ~/Library/Caches/Reclaim/build/Reclaim.app
 Builds from `build.sh` are development builds: they only change test copies in an album named "Reclaim Test" (see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)). `./release.sh` makes the public build that works on your whole library.
 
 ## License
-MIT
+[GPL-3.0](LICENSE). The Reclaim name and app icon are not covered by the license.
