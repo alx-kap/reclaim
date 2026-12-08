@@ -10,18 +10,20 @@ Contributors working on the code: read [CLAUDE.md](CLAUDE.md) instead.
 
 ## Install the prebuilt app
 ```bash
-curl -L -o /tmp/Reclaim.zip https://github.com/alx-kap/Reclaim/releases/latest/download/Reclaim.zip
+curl -L -o /tmp/Reclaim.zip https://github.com/alx-kap/reclaim/releases/latest/download/Reclaim.zip
 unzip -q -o /tmp/Reclaim.zip -d /Applications
 xattr -dr com.apple.quarantine /Applications/Reclaim.app
 open /Applications/Reclaim.app
 ```
 The app is ad-hoc signed, not notarized. Removing the quarantine flag as above avoids the Gatekeeper prompt.
 
+Or run the install script, which does the same into `~/Applications` (it's short; read it first): `curl -fsSL https://alx-kap.github.io/reclaim/install.sh | bash`
+
 ## Or build from source
 Requires the Swift 6 toolchain (Xcode 16+ or `xcode-select --install`). No third-party dependencies.
 ```bash
-git clone https://github.com/alx-kap/Reclaim.git
-cd Reclaim && ./release.sh
+git clone https://github.com/alx-kap/reclaim.git
+cd reclaim && ./release.sh
 unzip -q -o ~/Library/Caches/Reclaim/dist/Reclaim.zip -d /Applications
 ```
 Use `release.sh`, not `Reclaim/build.sh`: the latter makes a development build that only works on test albums.

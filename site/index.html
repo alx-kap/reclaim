@@ -3,14 +3,26 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Reclaim: get your iCloud storage back on Mac</title>
-<meta name="description" content="iCloud full? Reclaim shows where Photos and Messages use your iCloud storage and frees it safely: smaller videos, similar photos, clutter, and Messages attachments you already have. Free, open source, on-device.">
-<link rel="canonical" href="https://alx-kap.github.io/Reclaim/">
+<title>Reclaim: free up iCloud storage on Mac without deleting your memories</title>
+<meta name="description" content="iCloud storage full? Reclaim is a free, open-source Mac app that shrinks videos in your Photos library, finds Messages attachments you already have in Photos, and cleans up similar photos and screenshots. Everything stays on your Mac.">
+<link rel="canonical" href="https://alx-kap.github.io/reclaim/">
 <meta property="og:type" content="website">
+<meta property="og:site_name" content="Reclaim">
 <meta property="og:title" content="Reclaim: get your iCloud storage back">
-<meta property="og:description" content="A free, open-source Mac app that frees iCloud storage used by Photos and Messages, safely and on your Mac.">
-<meta property="og:url" content="https://alx-kap.github.io/Reclaim/">
-<meta name="theme-color" content="#f5f5f7">
+<meta property="og:description" content="A free, open-source Mac app that frees iCloud space used by Photos and Messages: smaller videos, no duplicates between Messages and Photos, fewer near-identical shots.">
+<meta property="og:url" content="https://alx-kap.github.io/reclaim/">
+<meta property="og:image" content="https://alx-kap.github.io/reclaim/social-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="Reclaim app icon and its Home screen showing 55.3 GB that can be freed">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Reclaim: get your iCloud storage back">
+<meta name="twitter:description" content="Free, open-source Mac app that frees iCloud space used by Photos and Messages without deleting your memories.">
+<meta name="twitter:image" content="https://alx-kap.github.io/reclaim/social-preview.png">
+<meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="icon.png">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -18,111 +30,257 @@
   "name": "Reclaim",
   "operatingSystem": "macOS 15 or later",
   "applicationCategory": "UtilitiesApplication",
-  "description": "A native Mac app that shows where iCloud storage goes in Photos and Messages and frees it safely.",
+  "softwareVersion": "1.0",
+  "description": "A free, open-source Mac app that shows where iCloud storage goes in Photos and Messages and frees it safely: it re-encodes large videos to HEVC, finds Messages attachments already in your photo library, and cleans up similar photos and screenshots.",
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
-  "downloadUrl": "https://github.com/alx-kap/Reclaim/releases/latest/download/Reclaim.zip",
-  "license": "https://www.gnu.org/licenses/gpl-3.0.html"
+  "downloadUrl": "https://github.com/alx-kap/reclaim/releases/latest/download/Reclaim.zip",
+  "screenshot": "https://alx-kap.github.io/reclaim/screenshots/home.png",
+  "image": "https://alx-kap.github.io/reclaim/icon.png",
+  "url": "https://alx-kap.github.io/reclaim/",
+  "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+  "author": { "@type": "Person", "name": "Alex Kaplewicz" }
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    { "@type": "Question", "name": "How do I free up iCloud storage without deleting photos?",
+      "acceptedAnswer": { "@type": "Answer", "text": "Shrink the videos you already have. Videos are usually most of a photo library, and Reclaim re-encodes 4K and 1080p videos to HEVC at a quality you choose, typically to around half their size, keeping their date, location, favorite and albums. It also finds photos and videos in Messages that you already have in Photos, which iCloud stores twice." } },
+    { "@type": "Question", "name": "Is Reclaim free?",
+      "acceptedAnswer": { "@type": "Answer", "text": "Yes. Reclaim is free and open source under the GPL-3.0, with no trial, subscription or ads." } },
+    { "@type": "Question", "name": "Does Reclaim delete anything by itself?",
+      "acceptedAnswer": { "@type": "Answer", "text": "No. Every removal needs your confirmation in Reclaim and then Apple's own, and removed photos and videos go to Recently Deleted for 30 days. Reclaim never changes or deletes anything in Messages." } },
+    { "@type": "Question", "name": "Why are Messages taking up so much iCloud space?",
+      "acceptedAnswer": { "@type": "Answer", "text": "Messages and Photos are stored separately in iCloud, so every photo or video you were sent and also saved to your library takes space twice. Reclaim shows which Messages attachments are already in Photos so you can delete them in System Settings, Storage, Messages without losing them." } },
+    { "@type": "Question", "name": "Does Reclaim upload my photos anywhere?",
+      "acceptedAnswer": { "@type": "Answer", "text": "No. Reclaim runs entirely on your Mac and makes no network connections of its own: no account, no analytics, no crash reports." } }
+  ]
 }
 </script>
 <style>
 :root {
   --bg: #f5f5f7; --card: #fff; --ink: #1d1d1f; --muted: #6e6e73; --rule: #d2d2d7;
-  --accent: #0071e3; --freed: #248a3d;
+  --accent: #0071e3; --freed: #248a3d; --code: #fff;
   --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
   --display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #a1a1a6; --rule: #38383a; --accent: #2997ff; --freed: #30d158; }
+  :root { --bg: #000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #a1a1a6; --rule: #38383a; --accent: #2997ff; --freed: #30d158; --code: #1c1c1e; }
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.55 var(--sans); -webkit-font-smoothing: antialiased; }
+img { max-width: 100%; height: auto; display: block; }
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
-.wrap { max-width: 1000px; margin: 0 auto; padding: 0 24px; }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
 nav { display: flex; align-items: center; height: 60px; gap: 24px; font-size: 15px; }
-nav .brand { font-weight: 600; color: var(--ink); font-size: 19px; }
-nav .links { margin-left: auto; display: flex; gap: 24px; }
+nav .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; color: var(--ink); font-size: 19px; }
+nav .brand img { width: 30px; height: 30px; }
+nav .links { margin-left: auto; display: flex; gap: 22px; }
 nav .links a { color: var(--ink); }
-header.hero { text-align: center; padding: 72px 0 56px; }
+header.hero { text-align: center; padding: 56px 0 32px; }
+header.hero .appicon { width: 128px; height: 128px; margin: 0 auto 18px; }
 h1 { font: 700 clamp(40px, 7vw, 72px)/1.05 var(--display); letter-spacing: -.02em; margin: 0 0 20px; }
 h1 .freed { color: var(--freed); }
-.lede { font-size: clamp(19px, 2.4vw, 24px); color: var(--muted); max-width: 680px; margin: 0 auto 36px; }
+.lede { font-size: clamp(19px, 2.4vw, 24px); color: var(--muted); max-width: 720px; margin: 0 auto 32px; }
+.cta { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; align-items: center; }
 .btn { display: inline-block; background: var(--accent); color: #fff; font-weight: 600; padding: 14px 28px; border-radius: 980px; font-size: 17px; }
 .btn:hover { text-decoration: none; filter: brightness(1.08); }
-.fine { color: var(--muted); font-size: 14px; margin-top: 14px; }
-h2 { font: 700 clamp(28px, 4vw, 40px)/1.1 var(--display); letter-spacing: -.015em; margin: 0 0 28px; }
-section { padding: 56px 0; }
-.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; }
+.btn.ghost { background: transparent; color: var(--accent); border: 1.5px solid var(--accent); }
+.fine { color: var(--muted); font-size: 14px; margin-top: 16px; }
+.shot { margin: 40px auto 0; border-radius: 14px; overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,.18), 0 0 0 1px rgba(0,0,0,.06); }
+h2 { font: 700 clamp(30px, 4.4vw, 44px)/1.1 var(--display); letter-spacing: -.015em; margin: 0 0 14px; }
+.sub { color: var(--muted); font-size: 19px; max-width: 760px; margin: 0 0 32px; }
+section { padding: 64px 0; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 20px; }
 .card { background: var(--card); border-radius: 18px; padding: 28px; }
 .card h3 { margin: 0 0 8px; font-size: 21px; }
 .card p { margin: 0; color: var(--muted); }
-ul.plain { padding-left: 20px; margin: 0; }
-ul.plain li { margin: 6px 0; }
-.steps { counter-reset: s; list-style: none; padding: 0; margin: 0; }
-.steps li { counter-increment: s; position: relative; padding-left: 44px; margin: 0 0 18px; }
-.steps li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 28px; height: 28px; border-radius: 50%; background: var(--ink); color: var(--bg); font-weight: 600; font-size: 15px; display: grid; place-items: center; }
-pre { background: var(--card); border-radius: 12px; padding: 16px 18px; overflow-x: auto; font: 14px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
-footer { border-top: 1px solid var(--rule); padding: 28px 0 48px; color: var(--muted); font-size: 14px; }
+.card .num { font: 600 13px/1 var(--mono); color: var(--accent); letter-spacing: .06em; display: block; margin-bottom: 12px; }
+.feature { display: grid; grid-template-columns: 1fr 1.35fr; gap: 40px; align-items: center; padding: 36px 0; }
+.feature.flip { grid-template-columns: 1.35fr 1fr; }
+.feature.flip .text { order: 2; }
+.feature h3 { font: 700 28px/1.15 var(--display); margin: 0 0 12px; letter-spacing: -.01em; }
+.feature p { color: var(--muted); margin: 0 0 12px; }
+.feature ul { color: var(--muted); padding-left: 20px; margin: 0; }
+.feature li { margin: 4px 0; }
+.feature img { border-radius: 12px; box-shadow: 0 14px 40px rgba(0,0,0,.14), 0 0 0 1px rgba(0,0,0,.05); }
+@media (max-width: 820px) { .feature, .feature.flip { grid-template-columns: 1fr; } .feature.flip .text { order: 0; } }
+ul.checks { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px 28px; }
+ul.checks li { padding-left: 30px; position: relative; }
+ul.checks li::before { content: "✓"; position: absolute; left: 0; top: 0; color: var(--freed); font-weight: 700; }
+pre { background: var(--code); border-radius: 12px; padding: 16px 18px; overflow-x: auto; font: 14px/1.6 var(--mono); margin: 12px 0 0; }
+code { font-family: var(--mono); font-size: .92em; }
+.faq details { background: var(--card); border-radius: 14px; padding: 18px 22px; margin-bottom: 12px; }
+.faq summary { font-weight: 600; cursor: pointer; font-size: 18px; }
+.faq details p { color: var(--muted); margin: 12px 0 0; }
+.final { text-align: center; padding: 72px 0 88px; }
+.final h2 { margin-bottom: 24px; }
+footer { border-top: 1px solid var(--rule); padding: 28px 0 48px; color: var(--muted); font-size: 14px; display: flex; flex-wrap: wrap; gap: 8px 24px; }
+footer a { color: var(--muted); }
 </style>
 </head>
 <body>
 <div class="wrap">
   <nav>
-    <span class="brand">Reclaim</span>
+    <a class="brand" href="#top"><img src="icon.png" alt="" width="30" height="30">Reclaim</a>
     <div class="links">
       <a href="#features">Features</a>
       <a href="#safety">Safety</a>
       <a href="#install">Install</a>
-      <a href="https://github.com/alx-kap/Reclaim">GitHub</a>
+      <a href="#faq">FAQ</a>
+      <a href="https://github.com/alx-kap/reclaim">GitHub</a>
     </div>
   </nav>
 
-  <header class="hero">
+  <header class="hero" id="top">
+    <img class="appicon" src="icon.png" alt="Reclaim app icon: a cloud holding a storage bar, blue used and green freed" width="128" height="128">
     <h1>Get your iCloud<br>storage <span class="freed">back</span>.</h1>
-    <p class="lede">Reclaim shows where Photos and Messages use your iCloud space and frees it safely, without asking you to delete your memories.</p>
-    <a class="btn" href="https://github.com/alx-kap/Reclaim/releases/latest/download/Reclaim.zip">Download for Mac</a>
-    <p class="fine">Free and open source · macOS 15 or later · Apple silicon and Intel</p>
+    <p class="lede">iCloud full? Reclaim shows where Photos and Messages use your space and frees it safely: smaller videos, no photos stored twice, fewer near-identical shots. Without deleting your memories.</p>
+    <div class="cta">
+      <a class="btn" href="https://github.com/alx-kap/reclaim/releases/latest/download/Reclaim.zip">Download for Mac</a>
+      <a class="btn ghost" href="https://github.com/alx-kap/reclaim">View on GitHub</a>
+    </div>
+    <p class="fine">Free and open source · macOS 15 Sequoia or later · Apple silicon and Intel · Version 1.0</p>
+    <img class="shot" src="screenshots/home.png" alt="Reclaim Home screen: an iCloud bar showing 193 GB of 200 GB used, a large 'You can free up 55.3 GB' figure and three suggestions to start" width="1200" height="806">
   </header>
+
+  <section id="how">
+    <h2>Four steps, nothing surprising.</h2>
+    <p class="sub">Apple tells you <em>that</em> Photos and Messages fill your iCloud. Reclaim tells you <em>what</em>, and what to do about it.</p>
+    <div class="grid">
+      <div class="card"><span class="num">01 / MEASURE</span><h3>See where it goes</h3><p>Your library by type, year and size; Messages attachments by conversation; your iCloud space over time.</p></div>
+      <div class="card"><span class="num">02 / CHOOSE</span><h3>Pick what to fix</h3><p>Home ranks the ways to free space by how much each would save. Nothing is selected for you.</p></div>
+      <div class="card"><span class="num">03 / CHECK</span><h3>Compare first</h3><p>Preview a shrunk video next to the original, or see a Messages photo next to its copy in Photos.</p></div>
+      <div class="card"><span class="num">04 / FREE</span><h3>Confirm, twice</h3><p>You confirm in Reclaim, then Apple asks too. Removed items wait in Recently Deleted for 30 days.</p></div>
+    </div>
+  </section>
 
   <section id="features">
     <h2>Free space without losing what matters.</h2>
-    <div class="grid">
-      <div class="card"><h3>Make Videos Smaller</h3><p>Re-encodes large 4K and 1080p videos to HEVC at the quality you pick. Compare a sample first. Dates, places, favorites and albums carry over.</p></div>
-      <div class="card"><h3>Similar Photos</h3><p>Groups bursts and near-identical shots, suggests the one to keep and tells you why.</p></div>
-      <div class="card"><h3>Clutter</h3><p>Screenshots, screen recordings, receipts and accidental shots. Keep, delete or file each one from the keyboard.</p></div>
-      <div class="card"><h3>Messages in Photos</h3><p>Finds the Messages attachments you already have in your photo library, so you know what's safe to delete in Messages.</p></div>
-      <div class="card"><h3>See where it goes</h3><p>Your library by type, year and size, Messages by conversation, and your iCloud space over time.</p></div>
-      <div class="card"><h3>On your Mac</h3><p>No account, no analytics, no network calls of its own. <a href="https://github.com/alx-kap/Reclaim/blob/main/PRIVACY.md">Privacy</a></p></div>
+    <p class="sub">Most iCloud cleaners find things for you to delete. Reclaim starts with the space you can get back while keeping everything.</p>
+
+    <div class="feature">
+      <div class="text">
+        <h3>Make videos smaller</h3>
+        <p>Videos are usually most of a photo library. Reclaim re-encodes 4K and 1080p videos to HEVC with Apple's hardware encoder, at the quality you choose: Small, Balanced or High quality. A typical iPhone video ends up around half its size.</p>
+        <ul>
+          <li>Preview 10 seconds side by side, zoomed in, frame by frame</li>
+          <li>Date, location, favorite and albums carry over</li>
+          <li>Every new copy is checked before the original is removed</li>
+          <li>Pause, resume, or undo any replacement</li>
+        </ul>
+      </div>
+      <img src="screenshots/videos.png" alt="Make Videos Smaller: a grid of videos with estimated savings, three selected, and a side panel for one 4K video" loading="lazy" width="1200" height="806">
+    </div>
+
+    <div class="feature flip">
+      <div class="text">
+        <h3>Messages in Photos</h3>
+        <p>iCloud stores Messages and Photos separately, so every photo or video you were sent and saved takes space twice. Reclaim compares every attachment with your library, by size, capture time and the pixels themselves, and marks the ones you already have.</p>
+        <ul>
+          <li>Mirrors the Messages list in Apple's Storage settings, row for row</li>
+          <li>You delete there, knowing each row is safe</li>
+          <li>Rows drop off as you go, and the counter shows what you freed</li>
+          <li>Never changes Messages itself</li>
+        </ul>
+      </div>
+      <img src="screenshots/cleanup.png" alt="Messages in Photos: 22.1 GB in 663 videos you also have in Photos, with steps and a list of attachments marked In Photos or Keep" loading="lazy" width="1200" height="806">
+    </div>
+
+    <div class="feature">
+      <div class="text">
+        <h3>Similar photos</h3>
+        <p>Bursts and near-identical shots of the same moment, grouped, with the best one suggested and the reason shown: sharpest, eyes open, best faces, best light. Click to change any pick.</p>
+        <ul>
+          <li>Favorites, edited photos and album photos are never suggested for removal</li>
+          <li>Favorites and albums move to the photo you keep</li>
+        </ul>
+      </div>
+      <img src="screenshots/similar.png" alt="Similar Photos: groups of near-identical landscape shots, one marked Keep with the reason 'Best light', the others marked Remove" loading="lazy" width="1200" height="806">
+    </div>
+
+    <div class="feature flip">
+      <div class="text">
+        <h3>Clutter and your storage</h3>
+        <p>Screenshots, screen recordings, photos of receipts and blurry or accidental shots, in decks you go through from the keyboard: keep, delete, later, or file into an album. And a clear picture of your library and your Messages, by type, year and conversation.</p>
+        <ul>
+          <li>Largest items with one-click Make Smaller</li>
+          <li>Messages conversations ranked by what they could free</li>
+          <li>Export an audit as Markdown and CSV</li>
+        </ul>
+      </div>
+      <img src="screenshots/photos.png" alt="Photos: 111 GB in 10,700 items broken down by type and by year, with the largest videos" loading="lazy" width="1200" height="806">
     </div>
   </section>
 
   <section id="safety">
     <h2>Careful by design.</h2>
-    <ul class="plain">
+    <p class="sub">Your photo library is irreplaceable. Reclaim is built so that nothing happens behind your back.</p>
+    <ul class="checks">
       <li>Nothing changes without your confirmation, then Apple's own.</li>
       <li>A smaller video is created and checked before the original is removed.</li>
       <li>Removed items go to Recently Deleted for 30 days.</li>
-      <li>Favorites and photos in your albums are never pre-selected.</li>
-      <li>Messages is only read, never changed.</li>
+      <li>Every change is journaled first; interrupted runs resume cleanly.</li>
+      <li>Favorites, edited photos and album photos are never pre-selected.</li>
+      <li>Slow motion, Cinematic, spatial and shared-album videos are left alone.</li>
+      <li>Messages is only read, never changed. No Full Disk Access.</li>
+      <li>No account, no analytics, no network calls of its own. <a href="https://github.com/alx-kap/reclaim/blob/main/PRIVACY.md">Privacy</a></li>
     </ul>
   </section>
 
   <section id="install">
-    <h2>Install</h2>
-    <ol class="steps">
-      <li><a href="https://github.com/alx-kap/Reclaim/releases/latest/download/Reclaim.zip">Download Reclaim.zip</a>, unzip it and move Reclaim to Applications.</li>
-      <li>Open it. Reclaim isn't notarized by Apple, so the first time macOS blocks it: go to System Settings → Privacy &amp; Security and click Open Anyway.</li>
-      <li>Allow Photos access. For Messages, click Allow, then Allow in the two folder pickers that follow.</li>
-    </ol>
-    <p>Or in Terminal:</p>
-<pre>curl -L -o /tmp/Reclaim.zip https://github.com/alx-kap/Reclaim/releases/latest/download/Reclaim.zip
-unzip -q -o /tmp/Reclaim.zip -d /Applications
-xattr -dr com.apple.quarantine /Applications/Reclaim.app
-open /Applications/Reclaim.app</pre>
+    <h2>Get it in a minute.</h2>
+    <div class="grid">
+      <div class="card">
+        <h3>Download it</h3>
+        <p><a href="https://github.com/alx-kap/reclaim/releases/latest/download/Reclaim.zip">Download Reclaim.zip</a>, unzip it and move Reclaim to Applications. Reclaim isn't notarized by Apple, so the first time right-click it and choose Open, or click Open Anyway in System Settings › Privacy &amp; Security.</p>
+      </div>
+      <div class="card">
+        <h3>One line</h3>
+        <p>Installs the latest release into ~/Applications and opens it. <a href="install.sh">Read the script</a>.</p>
+<pre>curl -fsSL https://alx-kap.github.io/reclaim/install.sh | bash</pre>
+      </div>
+      <div class="card">
+        <h3>Build it yourself</h3>
+        <p>Needs the Swift 6 toolchain (Xcode 16 or the Command Line Tools). No dependencies.</p>
+<pre>git clone https://github.com/alx-kap/reclaim.git
+cd reclaim && ./release.sh</pre>
+      </div>
+    </div>
+    <p class="fine">Then allow Photos. For Messages, click Allow and choose Allow in the two folder pickers that follow. Make a Time Machine backup before you remove anything.</p>
   </section>
 
-  <footer>Reclaim is free software under the GPL-3.0 license. Not affiliated with Apple.</footer>
+  <section id="faq" class="faq">
+    <h2>Questions.</h2>
+    <details><summary>Is it really free?</summary><p>Yes. Reclaim is open source under the GPL-3.0, with no trial, no subscription, no ads and no "upgrade to delete" button.</p></details>
+    <details><summary>Will my videos look worse?</summary><p>At Balanced the difference is very hard to see at normal viewing size, and you can preview any video side by side before anything is replaced. High quality saves less and keeps even more detail. Originals stay in Recently Deleted for 30 days, and Reclaim can undo a replacement.</p></details>
+    <details><summary>How much space will I get back?</summary><p>It depends on your library. Video is usually the biggest share, and a 4K or 1080p iPhone video typically shrinks to around half at Balanced. Home shows Reclaim's estimate for your library before you start.</p></details>
+    <details><summary>Why are Messages taking so much iCloud space?</summary><p>Messages and Photos are separate in iCloud, so photos and videos you were sent and also saved are stored twice. Reclaim shows exactly which ones, and you delete them in System Settings › General › Storage › Messages, the only way that actually frees iCloud space.</p></details>
+    <details><summary>Does it work with Optimize Mac Storage?</summary><p>Yes. When a video's original is only in iCloud, Reclaim asks Photos to download it, encodes it and then deletes its temporary copy. You need some free disk space while it works.</p></details>
+    <details><summary>Does it upload my photos anywhere?</summary><p>No. Everything runs on your Mac. Reclaim makes no network connections of its own; the only downloads are originals Photos fetches from your own iCloud.</p></details>
+    <details><summary>Why isn't it notarized or on the Mac App Store?</summary><p>Notarizing needs a paid Apple developer account, and Reclaim is a free open-source project. All the code is on GitHub, and you can build it yourself.</p></details>
+    <details><summary>How is it different from CleanMyMac, Gemini Photos or PhotoSweeper?</summary><p>Those mostly find junk and duplicates to delete. Reclaim is built around iCloud space: it shrinks videos instead of deleting them, cross-checks Messages against Photos, checks every replacement before removing anything, and is free.</p></details>
+  </section>
+
+  <section class="final">
+    <h2>Keep every memory.<br>Pay for less iCloud.</h2>
+    <a class="btn" href="https://github.com/alx-kap/reclaim/releases/latest/download/Reclaim.zip">Download Reclaim for Mac</a>
+    <p class="fine">Free · macOS 15 or later · Apple silicon and Intel</p>
+  </section>
+
+  <footer>
+    <span>Reclaim is free software under the GPL-3.0 license.</span>
+    <a href="https://github.com/alx-kap/reclaim">Source code</a>
+    <a href="https://github.com/alx-kap/reclaim/blob/main/PRIVACY.md">Privacy</a>
+    <a href="https://github.com/alx-kap/reclaim/releases">Releases</a>
+    <span>Not affiliated with Apple. iCloud is a trademark of Apple Inc.</span>
+  </footer>
 </div>
 </body>
 </html>

@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://alx-kap.github.io/reclaim/sitemap.xml
