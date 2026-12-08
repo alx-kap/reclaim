@@ -48,6 +48,18 @@ SDK_VERSION="$(xcrun --sdk macosx --show-sdk-version)"
 xcrun vtool -set-build-version macos 15.0 "$SDK_VERSION" -replace \
   -output "$APP/Contents/MacOS/Reclaim" "$APP/Contents/MacOS/Reclaim"
 cp Support/Info.plist "$APP/Contents/"
+# App icon: rendered by Support/make_icon.swift, cached next to the build output.
+ICON_DIR=~/Library/Caches/Reclaim/icon
+if [[ ! -f "$ICON_DIR/AppIcon.icns" || Support/make_icon.swift -nt "$ICON_DIR/AppIcon.icns" ]]; then
+  rm -rf "$ICON_DIR" && mkdir -p "$ICON_DIR/AppIcon.iconset"
+  swift Support/make_icon.swift "$ICON_DIR/icon_1024.png"
+  for s in 16 32 128 256 512; do
+    sips -z $s $s "$ICON_DIR/icon_1024.png" --out "$ICON_DIR/AppIcon.iconset/icon_${s}x${s}.png" >/dev/null
+    sips -z $((s*2)) $((s*2)) "$ICON_DIR/icon_1024.png" --out "$ICON_DIR/AppIcon.iconset/icon_${s}x${s}@2x.png" >/dev/null
+  done
+  iconutil -c icns "$ICON_DIR/AppIcon.iconset" -o "$ICON_DIR/AppIcon.icns"
+fi
+cp "$ICON_DIR/AppIcon.icns" "$APP/Contents/Resources/"
 xattr -cr "$APP"
 
 SIGN_ID="${RECLAIM_SIGN_ID:-}"
