@@ -4,7 +4,7 @@
 #
 # Needs: stock JPEGs in ~/Library/Caches/Reclaim Demo/images (any photos; none are in the repo),
 # and Screen Recording permission for the demo copy (macOS asks on the first run).
-# Usage: ./screenshots.sh [screen ...]   screens: welcome home videos similar cleanup photos messages
+# Usage: ./screenshots.sh [screen ...]   screens: welcome home videos queue similar cleanup photos messages
 set -euo pipefail
 cd "$(dirname "$0")"
 DEMO=~/Library/Caches/Reclaim\ Demo
