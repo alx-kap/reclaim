@@ -94,7 +94,7 @@ Videos are usually most of a photo library, and iPhones record them at high bitr
 
 1. **Pick videos.** The grid lists 4K and 1080p videos, sorted by how much each would save (or by size, newest, oldest). Filter by resolution, age or size. Nothing is selected for you.
 2. **Pick a quality.** **Small**, **Balanced** (the default) or **High quality**, for all videos or per video. **Preview 10 Seconds** encodes a short clip so you can compare it with the original side by side, zoomed in and frame by frame, before committing.
-3. **Shrink.** For each video Reclaim downloads the original from iCloud if needed, encodes the new copy, checks it (duration, tracks, metadata) and adds it to your library with the original's date, location, favorite and albums. Live progress is shown per video. You can pause and resume, and a run that's interrupted, even by a crash, picks up where it left off.
+3. **Shrink.** For each video Reclaim downloads the original from iCloud if needed, encodes the new copy, checks it (duration, tracks, metadata) and adds it to your library with the original's date, location, favorite and albums. Live progress is shown per video. You can pause and resume, and a run that's interrupted, even by a crash, picks up where it left off. **Show Queue** lists what's next: drag to reorder, remove a video, or add more while it runs. **Cancel** stops at any point, deletes the temporary files and leaves your originals as they are.
 4. **Review, then remove.** New copies appear next to the originals. Play them, compare them full length, or undo any of them. When you're happy, **Remove Originals** sends the originals to Recently Deleted after Apple's own confirmation.
 
 Reclaim skips videos it can't round-trip safely: slow motion, Cinematic, spatial, edited videos, videos in shared albums, and anything 720p or lower. Dolby Vision HDR, timecode and timed metadata tracks are carried over.
@@ -142,6 +142,7 @@ Four decks: **Screenshots**, **Screen Recordings**, **Documents & Receipts** and
 | Check again (rescan) | `⌘R` |
 | Export audit | `⌘E` |
 | Deselect all videos | `⇧⌘A` |
+| Cancel shrinking videos | `⌘.` |
 | Similar Photos preview: keep this one / previous / next | `K` / `←` / `→` |
 | Clutter: keep / delete / later / undo | `K` / `D` / `L` / `U` |
 | Clutter: file into pinned album | `1` … `9` |

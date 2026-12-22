@@ -62,6 +62,12 @@ planned → downloaded → transformed → fileVerified → created → assetVer
 - **deleteRequested**: originals are deleted in one `performChanges` per batch after all items in the batch are `assetVerified`. If the user cancels the system dialog, both copies remain; the journal shows that and offers to retry or to delete the *new* copies.
 - Batches of N items (default 25 videos / 200 photos); temp files deleted after each batch so free disk needed ≈ one batch.
 
+**Queue, pause and cancel (2026-12-21)**
+- `ReplaceQueue` holds only the order (in memory); the journal stays the record. `VideosModel` runs one item at a time (`run(itemID:)`), so items can be reordered, removed or added during a run. Videos added to a queue join its batch, so they share one Photos confirmation.
+- Pause cancels the task and keeps temp files; the item resumes from its journal state. Cancel does the same, then `ReplaceEngine.cancel` journals `cancelled` (final, no schema change) and deletes the item's work folder and preview.
+- The last safe point to stop is just before `creating`. Once Photos is adding the copy, the step finishes and the item ends `assetVerified`: both copies are kept and Undo removes the new one.
+- `WorkCleaner.sweep` runs at launch for what a quit or crash left: replace folders of items that no longer need files, and previews and `chatdb-*` snapshots older than 24 h.
+
 ## Video re-encoding (M3)
 - Pipeline: `AVAssetReader` (decompressed video, passthrough audio where possible) → `AVAssetWriter` HEVC via VideoToolbox (hardware). Rate control is **constant quality** (`AVVideoQualityKey`, no bitrate key); keep frame rate, keep color properties (`AVVideoColorPropertiesKey`), 10-bit for HDR (`kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange`). Copy `asset.metadata` (incl. `com.apple.quicktime.location.ISO6709`, `creationdate`, make/model). Refuse outputs > 90% of the input.
 - **Presets** (`ReencodeProfile.Preset`, chosen by the author 2026-12-04 from the sweep in Verified). The user picks a batch default and can override each video:

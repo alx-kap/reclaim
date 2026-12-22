@@ -21,8 +21,18 @@ public final class ReplaceJournal: @unchecked Sendable {
         case reverting
         /// Undone: the new item was deleted, the original kept.
         case reverted
+        /// Cancelled before anything was added to Photos; temp files deleted, original untouched.
+        case cancelled
 
-        public var isFinal: Bool { self == .done || self == .failed || self == .skipped || self == .reverted }
+        public var isFinal: Bool {
+            switch self { case .done, .failed, .skipped, .reverted, .cancelled: true; default: false }
+        }
+        /// Nothing has been added to Photos yet, so the item can simply be dropped.
+        public var isBeforeCreate: Bool {
+            switch self { case .planned, .downloaded, .transformed, .fileVerified: true; default: false }
+        }
+        /// The item's temp files may still be used.
+        public var needsFiles: Bool { isBeforeCreate || self == .creating }
     }
 
     /// What the original looked like when planned: what the replacement must match.

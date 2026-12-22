@@ -11,6 +11,7 @@ struct VideosView: View {
     @State private var showsInspector = false
     @State private var showExcluded = false
     @State private var confirmRemove = false
+    @State private var showsQueue = false
 
     var body: some View {
         JobScreen(title: "Make Videos Smaller", heroValue: hero.value, heroLabel: hero.label, heroTint: hero.tint,
@@ -50,6 +51,7 @@ struct VideosView: View {
         .onChange(of: focus) { if focus != nil { showsInspector = true } }
         .animation(.snappy, value: model.readyCount)
         .animation(.snappy, value: model.isRunning)
+        .onChange(of: model.queue.isEmpty) { if model.queue.isEmpty { showsQueue = false } }
         .animation(.snappy, value: model.summary)
         .confirmationDialog("Remove \(model.readyCount) original\(model.readyCount == 1 ? "" : "s")?",
                             isPresented: $confirmRemove) {
@@ -185,6 +187,7 @@ struct VideosView: View {
         case .working(.downloading, let f?) where v.bytes > 0:
             return "\(DS.size(Int64(Double(v.bytes) * f))) of \(DS.size(v.bytes))"
         case .working(let phase, _): return phaseTitle(phase)
+        case .cancelling: return "Cancelling"
         case .removing: return "Removing original"
         case .undoing: return "Undoing"
         case .done(let saved): return "Saved \(DS.size(saved))"
@@ -199,6 +202,7 @@ struct VideosView: View {
     private func tileStatus(_ status: VideosModel.Status) -> MediaTileStatus {
         switch status {
         case .working(let phase, let f): .working(phaseTitle(phase, f))
+        case .cancelling: .working("Cancelling")
         case .removing: .working("Removing")
         case .undoing: .working("Undoing")
         case .ready: .done("Ready")
@@ -222,13 +226,15 @@ struct VideosView: View {
         let saving = model.selectedIdle.reduce(Int64(0)) { $0 + max(0, $1.bytes - (model.after($1) ?? $1.bytes)) }
         if let error = model.lastError {
             Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(DS.Color.warning).lineLimit(2)
+            Button { model.dismissError() } label: { Image(systemName: "xmark") }
+                .buttonStyle(.borderless).foregroundStyle(.secondary).help("Dismiss")
             Spacer()
-        } else if model.isRunning {
-            ProgressView().controlSize(.small)
-            Text("Shrinking · \(model.pendingCount) left").contentTransition(.numericText())
-            Spacer()
-            Button("Pause") { model.pause() }.secondaryAction()
-                .help("Stops after the current step. Resume continues where it left off.")
+        } else if model.isRunning || (model.isPaused && !model.isRemoving) {
+            // A narrow window with the details panel open has no room for everything.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: DS.Space.l) { queueActions(compact: false) }
+                HStack(spacing: DS.Space.m) { queueActions(compact: true) }
+            }
         } else if model.isRemoving {
             ProgressView().controlSize(.small)
             Text("Removing originals · confirm in Photos’ dialog")
@@ -256,13 +262,58 @@ struct VideosView: View {
                 }
             }
             Spacer()
-            Button(n > 0 ? "Shrink \(n) Video\(n == 1 ? "" : "s")" : (model.canResume ? "Resume" : "Shrink Videos")) {
+            Button(n > 0 ? "Shrink \(n) Video\(n == 1 ? "" : "s")" : "Shrink Videos") {
                 model.start()
             }
             .primaryAction()
             .keyboardShortcut(.return, modifiers: .command)
-            .disabled(n == 0 && !model.canResume)
+            .disabled(n == 0)
         }
+    }
+
+    /// Running or paused: how much is left, the queue, and Cancel next to Pause or Resume.
+    @ViewBuilder
+    private func queueActions(compact: Bool) -> some View {
+        let addable = model.addable.count
+        if compact {
+            EmptyView()
+        } else if model.isRunning {
+            ProgressView().controlSize(.small)
+        } else {
+            Image(systemName: "pause.circle.fill").foregroundStyle(DS.Color.secondaryText).accessibilityHidden(true)
+        }
+        Text(queueText(compact: compact)).lineLimit(1).fixedSize().contentTransition(.numericText())
+        if !model.queue.isEmpty && !model.isCancellingAll {
+            Button("Show Queue") { showsQueue = true }.buttonStyle(.link).fixedSize()
+                .popover(isPresented: $showsQueue, arrowEdge: .top) { QueueList(model: model) }
+        }
+        Spacer()
+        if !model.isCancellingAll {
+            if addable > 0 {
+                Button("Add \(addable) to Queue") { model.addToQueue() }.secondaryAction()
+            } else if model.isPaused && model.readyCount > 0 && !compact {
+                Button("Remove \(model.readyCount) Original\(model.readyCount == 1 ? "" : "s")…") { confirmRemove = true }
+                    .destructiveAction()
+            }
+            Button("Cancel") { model.cancelAll() }.secondaryAction()
+                .keyboardShortcut(".", modifiers: .command)
+                .disabled(model.queue.isEmpty)
+                .help("Stop and empty the queue")
+            if model.isRunning {
+                Button("Pause") { model.pause() }.secondaryAction()
+                    .disabled(model.isPausing)
+            } else {
+                Button("Resume") { model.resume() }.primaryAction()
+                    .keyboardShortcut(.return, modifiers: .command)
+            }
+        }
+    }
+
+    private func queueText(compact: Bool) -> String {
+        if model.isCancellingAll { return "Cancelling…" }
+        if model.isPausing { return "Pausing…" }
+        if compact { return "\(model.pendingCount) left" }
+        return "\(model.isRunning ? "Shrinking" : "Paused") · \(model.pendingCount) left"
     }
 
     private func compareFirstReady() {

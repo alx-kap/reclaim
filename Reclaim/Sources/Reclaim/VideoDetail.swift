@@ -46,6 +46,13 @@ struct VideoDetail: View {
                     if !status.isIdle {
                         Divider()
                         StepList(current: status, totalBytes: video.bytes)
+                        switch status {
+                        case .waiting where model.queue.waiting.contains(video.id):
+                            Button("Remove from Queue") { model.cancel(video.id) }
+                        case .working:
+                            Button("Cancel") { model.cancel(video.id) }
+                        default: EmptyView()
+                        }
                     }
                 }
             }
@@ -199,7 +206,7 @@ struct StepList: View {
 
     private var position: (index: Int, fraction: Double?, active: Bool) {
         switch current {
-        case .idle, .skipped, .failed, .undoing: (-1, nil, false)
+        case .idle, .skipped, .failed, .cancelling, .undoing: (-1, nil, false)
         case .waiting: (0, nil, false)
         case .working(let p, let f):
             switch p {
