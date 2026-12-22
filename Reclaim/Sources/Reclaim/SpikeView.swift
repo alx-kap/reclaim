@@ -65,6 +65,13 @@ struct SpikeView: View {
             save(r)
             return
         }
+        if args.contains("--cancel-check") {
+            _ = await PhotoScanner.requestAccess()
+            await CancelCheck.run(into: r)
+            report = r.text
+            save(r)
+            return
+        }
         if args.contains("--gone-detail") {
             await GoneDetail.run(into: r)
             report = r.text

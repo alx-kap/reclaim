@@ -66,10 +66,12 @@ public final class ReplaceEngine: @unchecked Sendable {
         try plan(ids.map { ($0, preset) }, now: now)
     }
 
-    /// Same, with a preset per video.
-    public func plan(_ entries: [(id: String, preset: ReencodeProfile.Preset)], now: Date = Date()) throws -> String {
+    /// Same, with a preset per video. `existing` adds to that batch instead of starting one, so
+    /// videos queued during a run are removed under the same Photos confirmation.
+    public func plan(_ entries: [(id: String, preset: ReencodeProfile.Preset)], into existing: String? = nil,
+                     now: Date = Date()) throws -> String {
         try TestSetGuard.check(entries.map(\.id), registry: registry)
-        let batch = "\(ISO8601DateFormatter().string(from: now))-\(UUID().uuidString.prefix(4))"
+        let batch = existing ?? "\(ISO8601DateFormatter().string(from: now))-\(UUID().uuidString.prefix(4))"
         for (id, preset) in entries {
             guard let asset = Self.fetch(id) else {
                 try journal.add(batch: batch, sourceID: id, preset: preset.rawValue, state: .skipped, snapshot: nil, note: "not found")
@@ -139,17 +141,62 @@ public final class ReplaceEngine: @unchecked Sendable {
 
     public func run(batch: String, progress: @escaping @Sendable (Progress) -> Void = { _ in }) async {
         guard let items = try? journal.items(batch: batch) else { return }
-        for item in items where !item.state.isFinal && item.state != .assetVerified {
+        for item in items {
             if Task.isCancelled { return }
-            do {
-                try await advance(item, progress: progress)
-            } catch is CancellationError {
-                return
-            } catch {
-                try? journal.update(item.id, to: .failed, note: "\(error)")
-                cleanUp(item)
-            }
-            progress(.init(item: item.id, phase: .finished))
+            await run(item, progress: progress)
+        }
+    }
+
+    /// Same, for one item. Cancelling the task stops it at the next safe point: before the new
+    /// copy is created, or after it has been created and checked. The journal keeps the state,
+    /// so it can be resumed (`run`) or dropped (`cancel`).
+    public func run(itemID: Int64, progress: @escaping @Sendable (Progress) -> Void = { _ in }) async {
+        guard let item = try? journal.items().first(where: { $0.id == itemID }) else { return }
+        await run(item, progress: progress)
+    }
+
+    private func run(_ item: ReplaceJournal.Item, progress: @escaping @Sendable (Progress) -> Void) async {
+        guard !item.state.isFinal && item.state != .assetVerified else { return }
+        do {
+            try await advance(item, progress: progress)
+        } catch {
+            // Media frameworks report an interruption with errors of their own; that isn't a failure.
+            if error is CancellationError || Task.isCancelled { return }
+            try? journal.update(item.id, to: .failed, note: "\(error)")
+            cleanUp(item)
+        }
+        progress(.init(item: item.id, phase: .finished))
+    }
+
+    // MARK: Cancel
+
+    /// Drops an item for good: deletes its temp files and leaves the original as it is. Call it
+    /// only when the item isn't running. If Photos already has the new copy, that copy is
+    /// checked and kept (`assetVerified`; `undo` removes it). Returns the state it ended in.
+    @discardableResult
+    public func cancel(itemID: Int64) throws -> ReplaceJournal.State {
+        guard let item = try journal.items().first(where: { $0.id == itemID }) else { return .cancelled }
+        var newID = item.newID
+        if item.state == .creating, let snap = item.snapshot, let found = findCreated(like: snap, excluding: item.sourceID) {
+            try registry.add([.init(localIdentifier: found, sourceIdentifier: item.sourceID, note: "replacement of \(item.sourceID) (recovered)")])
+            try journal.update(item.id, to: .created, newID: found, note: "recovered after interruption")
+            newID = found
+        } else if item.state.isBeforeCreate || item.state == .creating {
+            try journal.update(item.id, to: .cancelled)
+            cleanUp(item)
+            return .cancelled
+        } else if item.state != .created {
+            return item.state
+        }
+        cleanUp(item)
+        do {
+            guard let newID, let snap = item.snapshot else { throw EngineError.creationFailed }
+            let summary = try verifyAsset(newID, like: snap, outputBytes: item.outputBytes)
+            try journal.update(item.id, to: .assetVerified, note: summary)
+            return .assetVerified
+        } catch {
+            try journal.update(item.id, to: .failed, note: "\(error)")
+            return .failed
         }
     }
 
@@ -166,6 +213,8 @@ public final class ReplaceEngine: @unchecked Sendable {
         let fm = FileManager.default
 
         while true {
+            // The last safe point to stop is right before the new copy is created.
+            if state.isBeforeCreate { try Task.checkCancellation() }
             switch state {
             case .planned:
                 try TestSetGuard.check([start.sourceID], registry: registry)
@@ -252,7 +301,7 @@ public final class ReplaceEngine: @unchecked Sendable {
             case .reverting:
                 try resolveUndo(start); return
 
-            case .assetVerified, .done, .failed, .skipped, .reverted:
+            case .assetVerified, .done, .failed, .skipped, .reverted, .cancelled:
                 return
             }
         }
@@ -263,7 +312,9 @@ public final class ReplaceEngine: @unchecked Sendable {
     }
 
     func cleanUp(_ item: ReplaceJournal.Item) {
-        try? FileManager.default.removeItem(at: workDir(item))
+        let dir = workDir(item)
+        try? FileManager.default.removeItem(at: dir)
+        WorkCleaner.removeIfEmpty(dir.deletingLastPathComponent())
         ReencodePreview.clear(id: item.sourceID)
     }
 

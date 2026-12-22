@@ -18,10 +18,15 @@ public struct ChatDBSnapshot {
         let fm = FileManager.default
         let dir = parent.appending(path: "chatdb-\(UUID().uuidString)")
         try fm.createDirectory(at: dir, withIntermediateDirectories: true)
-        for suffix in ["", "-wal", "-shm"] {
-            let src = URL(fileURLWithPath: source.path + suffix)
-            guard suffix.isEmpty || fm.fileExists(atPath: src.path) else { continue }
-            try fm.copyItem(at: src, to: dir.appending(path: "chat.db" + suffix))
+        do {
+            for suffix in ["", "-wal", "-shm"] {
+                let src = URL(fileURLWithPath: source.path + suffix)
+                guard suffix.isEmpty || fm.fileExists(atPath: src.path) else { continue }
+                try fm.copyItem(at: src, to: dir.appending(path: "chat.db" + suffix))
+            }
+        } catch {
+            try? fm.removeItem(at: dir)   // no access or no database: don't leave an empty folder
+            throw error
         }
         return ChatDBSnapshot(directory: dir)
     }

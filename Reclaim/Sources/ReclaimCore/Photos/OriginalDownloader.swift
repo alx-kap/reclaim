@@ -37,15 +37,16 @@ public enum OriginalDownloader {
             try await withTaskCancellationHandler {
                 try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
                     var writeError: Error?
-                    box.id = manager.requestData(for: resource, options: options, dataReceivedHandler: { data in
+                    let id = manager.requestData(for: resource, options: options, dataReceivedHandler: { data in
                         guard writeError == nil else { return }
                         do { try handle.write(contentsOf: data); tracker.received(Int64(data.count)) } catch { writeError = error }
                     }, completionHandler: { error in
                         if let e = error ?? writeError { c.resume(throwing: e) } else { c.resume() }
                     })
+                    if box.started(id) { manager.cancelDataRequest(id) }
                 }
             } onCancel: {
-                if let id = box.id { manager.cancelDataRequest(id) }
+                if let id = box.cancel() { manager.cancelDataRequest(id) }
             }
             try handle.close()
         } catch {
@@ -64,7 +65,16 @@ public enum OriginalDownloader {
         return url
     }
 
-    private final class RequestBox: @unchecked Sendable { var id: PHAssetResourceDataRequestID? }
+    /// Hands the request to whoever cancels it, also when the cancel came before the request started.
+    private final class RequestBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private var id: PHAssetResourceDataRequestID?
+        private var isCancelled = false
+
+        /// Returns true when it was already cancelled and must be stopped now.
+        func started(_ id: PHAssetResourceDataRequestID) -> Bool { lock.withLock { self.id = id; return isCancelled } }
+        func cancel() -> PHAssetResourceDataRequestID? { lock.withLock { isCancelled = true; return id } }
+    }
 }
 
 /// Merges iCloud's progress with the bytes written so far, never going backwards, and reports

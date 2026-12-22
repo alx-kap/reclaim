@@ -120,7 +120,7 @@ extension ReclaimApp {
         guard DemoLibrary.isActive, let i = args.firstIndex(of: "--demo-shot"), i + 1 < args.count else { return }
         let name = args[i + 1]
         try? await Task.sleep(for: .seconds(1))
-        if name == "videos" {
+        if name == "videos" || name == "queue" {
             // A few of the biggest savings checked, one open in the side panel.
             videos.refresh()
             let ranked = videos.candidates.sorted {
@@ -130,6 +130,11 @@ extension ReclaimApp {
             videos.pendingFocus = ranked.dropFirst(2).first?.id
         }
         if let item = SidebarItem(rawValue: name) { nav.section = item }
+        if name == "queue" {   // The same screen with the checked videos being worked on.
+            nav.section = .videos
+            videos.start()
+            videos.checked.formUnion(videos.eligible.filter { !$0.isFavorite && videos.status(of: $0.id).isIdle }.prefix(2).map(\.id))
+        }
         try? await Task.sleep(for: .seconds(3))
         NSApp.activate()
         NSApp.windows.first { $0.isVisible && $0.styleMask.contains(.titled) }?.makeKeyAndOrderFront(nil)

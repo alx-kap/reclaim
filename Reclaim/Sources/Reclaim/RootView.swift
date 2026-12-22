@@ -136,6 +136,7 @@ struct MainView: View {
         }
         .onAppear {
             model.start()
+            videos.cleanUpLeftovers()
             loadPhotoJobs()
         }
         // Groups follow the library: refreshed (from the cache, quickly) after each Photos scan.
